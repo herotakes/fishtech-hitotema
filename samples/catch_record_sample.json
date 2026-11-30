@@ -1,0 +1,22 @@
+{
+  "record_id": "R20261201-V001-01",
+  "vessel_id": "V001",
+  "trip_start": "2026-12-01T05:02:00+09:00",
+  "events": [
+    {
+      "time": "2026-12-01T06:14:32+09:00",
+      "action": "神経締め",
+      "brand_cd": 23400,
+      "brand_name": "ブリ",
+      "count": 3,
+      "fish_surface_temp_c": 14.2,
+      "transcript": "ブリ3本、神経締め",
+      "thermal_frame": "frames/R20261201-V001-01_061432.png"
+    }
+  ],
+  "freshness": {"type": "推定", "label": "とれたて度", "basis": "締め方・締めた時刻・温度・経過時間から推定"},
+  "text_for_buyers": "（AIが作成する仲卸・お店向けの紹介文）",
+  "text_for_consumers": "（AIが作成する消費者向けの紹介文）",
+  "confirmed_by_fisher": false,
+  "certified_by_coop": false
+}
