@@ -1,22 +1,59 @@
 {
   "record_id": "R20261201-V001-01",
   "vessel_id": "V001",
+  "data_mode": "prepared",
   "trip_start": "2026-12-01T05:02:00+09:00",
+  "trip_end": "2026-12-01T07:05:00+09:00",
+  "sea_area": "能登半島の沖合（仮）",
+  "fishing_method_cd": "100",
+  "fishing_method_source": "vessel",
+  "fisher_comment": "今朝のブリは脂のっとるがいね。揚げてすぐ神経締めしといたさけ、身の持ちがちがうげんて。",
   "events": [
     {
       "time": "2026-12-01T06:14:32+09:00",
       "action": "神経締め",
-      "brand_cd": 23400,
+      "brand_cd": "23400",
       "brand_name": "ブリ",
       "count": 3,
       "fish_surface_temp_c": 14.2,
       "transcript": "ブリ3本、神経締め",
-      "thermal_frame": "frames/R20261201-V001-01_061432.png"
+      "thermal_frame": "frames/R20261201-V001-01_061432.png",
+      "cooling": [
+        {"time": "2026-12-01T06:14:32+09:00", "surface_temp_c": 14.2},
+        {"time": "2026-12-01T06:16:30+09:00", "surface_temp_c": 10.5},
+        {"time": "2026-12-01T06:20:00+09:00", "surface_temp_c": 6.8},
+        {"time": "2026-12-01T06:25:00+09:00", "surface_temp_c": 3.9},
+        {"time": "2026-12-01T06:30:00+09:00", "surface_temp_c": 2.1}
+      ]
+    },
+    {
+      "time": "2026-12-01T06:31:05+09:00",
+      "action": "血抜き",
+      "brand_cd": "27400",
+      "brand_name": "マダイ",
+      "count": 1,
+      "fish_surface_temp_c": 15.8,
+      "transcript": "マダイ1本、血抜き",
+      "thermal_frame": "frames/R20261201-V001-01_063105.png",
+      "fishing_method_cd": "200",
+      "cooling": [
+        {"time": "2026-12-01T06:31:05+09:00", "surface_temp_c": 15.8},
+        {"time": "2026-12-01T06:33:00+09:00", "surface_temp_c": 11.9},
+        {"time": "2026-12-01T06:37:00+09:00", "surface_temp_c": 7.4},
+        {"time": "2026-12-01T06:42:00+09:00", "surface_temp_c": 4.2},
+        {"time": "2026-12-01T06:47:00+09:00", "surface_temp_c": 2.6}
+      ]
     }
   ],
-  "freshness": {"type": "推定", "label": "とれたて度", "basis": "締め方・締めた時刻・温度・経過時間から推定"},
-  "text_for_buyers": "（AIが作成する仲卸・お店向けの紹介文）",
+  "freshness": {
+    "type": "推定",
+    "label": "鮮度時計",
+    "basis": "締め方・締めた時刻・温度・経過時間から推定",
+    "as_of": "2026-12-01T09:30:00+09:00"
+  },
+  "text_for_buyers": "定置網のブリ3本は 6:14 に船上で神経締め。締めた直後の魚体の表面温度 14.2℃ から、氷水で約15分のうちに 2.1℃ まで下げています。マダイ1本は釣で揚げて血抜き済み。漁師と漁協が確認した記録です。",
+  "text_for_shops": "能登の定置網で揚がったブリです。漁師が船の上ですぐ神経締めし、氷水でしっかり冷やしてから運んでいます。お刺身で、身の張りと透明感を楽しんでください。",
   "text_for_consumers": "（AIが作成する消費者向けの紹介文）",
-  "confirmed_by_fisher": false,
-  "certified_by_coop": false
+  "confirmed_by_fisher": true,
+  "certified_by_coop": true
 }

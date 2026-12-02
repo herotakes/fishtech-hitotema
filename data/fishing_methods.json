@@ -1,0 +1,10 @@
+[
+  {"fishing_method_cd": "100", "name": "定置網"},
+  {"fishing_method_cd": "200", "name": "釣"},
+  {"fishing_method_cd": "300", "name": "刺網"},
+  {"fishing_method_cd": "400", "name": "まき網"},
+  {"fishing_method_cd": "500", "name": "イカ釣"},
+  {"fishing_method_cd": "600", "name": "底曳網"},
+  {"fishing_method_cd": "700", "name": "曳網"},
+  {"fishing_method_cd": "800", "name": "その他"}
+]

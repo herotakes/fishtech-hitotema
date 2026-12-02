@@ -1,3 +1,63 @@
 [
-  {"vessel_id": "V001", "vessel_name": "○○丸（仮）", "fisher_name": "能登 太郎（仮）", "port": "○○漁港（仮）", "issued_by": "漁協（仮）"}
+  {
+    "vessel_id": "V001",
+    "vessel_name": "○○丸（仮）",
+    "fisher_name": "能登 太郎（仮）",
+    "port": "○○漁港（仮）",
+    "issued_by": "漁協（仮）",
+    "registration_no": "IK0-0001",
+    "hull_material": "FRP",
+    "gross_tonnage": 19.0,
+    "engine_type": "ディーゼル",
+    "horsepower": 650,
+    "fishing_type": "小型定置網漁業（仮）",
+    "launched_on": "2015-04",
+    "dimensions_m": {
+      "length": 18.5,
+      "breadth": 4.2,
+      "depth": 1.6
+    },
+    "home_port": "○○港（仮）",
+    "coop_branch": "○○支所（仮）",
+    "fishing_method_cds": [
+      "100"
+    ],
+    "fisher_comment": "締めるがは、ひと手間やけど、食べる人の顔が浮かぶさけやめられんわいね。",
+    "kill_methods": [
+      "神経締め",
+      "血抜き"
+    ],
+    "qr_issued_on": "2026-11-20"
+  },
+  {
+    "vessel_id": "V002",
+    "vessel_name": "△△丸（仮）",
+    "fisher_name": "加賀 次郎（仮）",
+    "port": "△△漁港（仮）",
+    "issued_by": "漁協（仮）",
+    "registration_no": "IK0-0002",
+    "hull_material": "FRP",
+    "gross_tonnage": 4.9,
+    "engine_type": "ディーゼル",
+    "horsepower": 120,
+    "fishing_type": "釣・刺網漁業（仮）",
+    "launched_on": "2008-07",
+    "dimensions_m": {
+      "length": 11.8,
+      "breadth": 2.6,
+      "depth": 0.9
+    },
+    "home_port": "△△港（仮）",
+    "coop_branch": "△△支所（仮）",
+    "fishing_method_cds": [
+      "200",
+      "300"
+    ],
+    "fisher_comment": "釣ったら、すぐ活け締めして血ぃ抜くがが、うちのやり方やぞ。",
+    "kill_methods": [
+      "活け締め",
+      "血抜き"
+    ],
+    "qr_issued_on": "2026-11-20"
+  }
 ]

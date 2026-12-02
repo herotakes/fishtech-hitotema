@@ -1,0 +1,680 @@
+[
+  {
+    "brand_cd": "2000",
+    "display_name": "サメ類",
+    "peak_months": "2月・3月・12月",
+    "main_methods": "刺網・定置網"
+  },
+  {
+    "brand_cd": "3000",
+    "display_name": "エイ類",
+    "peak_months": "9月・10月・7月",
+    "main_methods": "底曳網・釣"
+  },
+  {
+    "brand_cd": "5200",
+    "display_name": "ウルメイワシ",
+    "peak_months": "6月・7月・5月",
+    "main_methods": "まき網・定置網"
+  },
+  {
+    "brand_cd": "5300",
+    "display_name": "コノシロ",
+    "peak_months": "6月・7月・4月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "5400",
+    "display_name": "マイワシ",
+    "peak_months": "3月・2月・4月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "5600",
+    "display_name": "カタクチイワシ",
+    "peak_months": "1月・4月・2月",
+    "main_methods": "定置網"
+  },
+  {
+    "brand_cd": "8100",
+    "display_name": "ニギス",
+    "peak_months": "6月・10月・5月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "9000",
+    "display_name": "サケ",
+    "peak_months": "11月・10月・12月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "9500",
+    "display_name": "サクラマス",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "11100",
+    "display_name": "マダラ",
+    "peak_months": "11月・4月・3月",
+    "main_methods": "底曳網・釣"
+  },
+  {
+    "brand_cd": "11200",
+    "display_name": "スケトウダラ",
+    "peak_months": "5月・2月・3月",
+    "main_methods": "刺網・底曳網"
+  },
+  {
+    "brand_cd": "11600",
+    "display_name": "アンコウ",
+    "peak_months": "10月・4月・9月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "12000",
+    "display_name": "トビウオ類",
+    "peak_months": "7月・6月・8月",
+    "main_methods": "定置網・刺網"
+  },
+  {
+    "brand_cd": "12700",
+    "display_name": "サヨリ",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "その他・定置網"
+  },
+  {
+    "brand_cd": "13600",
+    "display_name": "マトウダイ",
+    "peak_months": "3月・10月・4月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "14500",
+    "display_name": "メバル",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "釣・刺網"
+  },
+  {
+    "brand_cd": "14900",
+    "display_name": "アカラバチメ(ハツメ)",
+    "peak_months": "5月・3月・6月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "15200",
+    "display_name": "ヤナギバチメ(ウスメバル)",
+    "peak_months": "4月・5月・6月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "15500",
+    "display_name": "カサゴ",
+    "peak_months": "6月・5月・4月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "17210",
+    "display_name": "ホウボウ",
+    "peak_months": "9月・4月・5月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "17220",
+    "display_name": "カナガシラ",
+    "peak_months": "9月・10月・3月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "18200",
+    "display_name": "アイナメ",
+    "peak_months": "5月・4月・6月",
+    "main_methods": "刺網・底曳網"
+  },
+  {
+    "brand_cd": "18300",
+    "display_name": "ホッケ",
+    "peak_months": "5月・6月・4月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "19400",
+    "display_name": "スズキ",
+    "peak_months": "12月・1月・4月",
+    "main_methods": "定置網・刺網"
+  },
+  {
+    "brand_cd": "19600",
+    "display_name": "ノドグロ(アカムツ)",
+    "peak_months": "9月・5月・10月",
+    "main_methods": "刺網・底曳網"
+  },
+  {
+    "brand_cd": "20000",
+    "display_name": "ナメラバチメ(キジハタ)",
+    "peak_months": "7月・6月・9月",
+    "main_methods": "釣・刺網"
+  },
+  {
+    "brand_cd": "21400",
+    "display_name": "チカメキントキ",
+    "peak_months": "7月・8月・4月",
+    "main_methods": "釣・刺網"
+  },
+  {
+    "brand_cd": "21800",
+    "display_name": "シロギス",
+    "peak_months": "7月・6月・8月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "22300",
+    "display_name": "アカアマダイ",
+    "peak_months": "7月・6月・8月",
+    "main_methods": "刺網・釣"
+  },
+  {
+    "brand_cd": "23200",
+    "display_name": "ヒラマサ",
+    "peak_months": "5月・1月・6月",
+    "main_methods": "定置網・刺網"
+  },
+  {
+    "brand_cd": "23400",
+    "display_name": "ブリ",
+    "peak_months": "1月・6月・5月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "23410",
+    "display_name": "ガンド(ブリ)",
+    "peak_months": "8月・9月・10月",
+    "main_methods": "まき網・定置網"
+  },
+  {
+    "brand_cd": "23420",
+    "display_name": "フクラギ(ブリ)",
+    "peak_months": "12月・8月・1月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "23430",
+    "display_name": "コゾクラ(ブリ)",
+    "peak_months": "9月・8月・10月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "23500",
+    "display_name": "マアジ",
+    "peak_months": "7月・10月・6月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "25100",
+    "display_name": "シイラ",
+    "peak_months": "11月・10月・12月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "27100",
+    "display_name": "クロダイ",
+    "peak_months": "5月・6月・4月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "27200",
+    "display_name": "キダイ",
+    "peak_months": "9月・10月・5月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "27300",
+    "display_name": "チダイ",
+    "peak_months": "4月・5月・6月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "27400",
+    "display_name": "マダイ",
+    "peak_months": "5月・4月・7月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "28700",
+    "display_name": "メジナ",
+    "peak_months": "12月・11月・7月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "29100",
+    "display_name": "イシダイ",
+    "peak_months": "6月・5月・7月",
+    "main_methods": "定置網・刺網"
+  },
+  {
+    "brand_cd": "29400",
+    "display_name": "ウミタナゴ",
+    "peak_months": "1月・4月・7月",
+    "main_methods": "刺網・定置網"
+  },
+  {
+    "brand_cd": "31100",
+    "display_name": "アカカマス",
+    "peak_months": "10月・12月・9月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "32000",
+    "display_name": "コブダイ",
+    "peak_months": "6月・5月・7月",
+    "main_methods": "刺網・定置網"
+  },
+  {
+    "brand_cd": "33100",
+    "display_name": "ノロゲンゲ",
+    "peak_months": "10月・1月・2月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "34000",
+    "display_name": "ハタハタ",
+    "peak_months": "6月・5月・4月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "35100",
+    "display_name": "タチウオ",
+    "peak_months": "12月・7月・8月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "36100",
+    "display_name": "マルソウダ",
+    "peak_months": "12月・11月・10月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "36300",
+    "display_name": "カツオ",
+    "peak_months": "11月・9月・10月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "36500",
+    "display_name": "ゴマサバ",
+    "peak_months": "11月・6月・5月",
+    "main_methods": "定置網"
+  },
+  {
+    "brand_cd": "36600",
+    "display_name": "マサバ",
+    "peak_months": "6月・7月・5月",
+    "main_methods": "まき網・定置網"
+  },
+  {
+    "brand_cd": "36700",
+    "display_name": "サワラ",
+    "peak_months": "5月・11月・4月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "37000",
+    "display_name": "クロマグロ",
+    "peak_months": "6月・7月・5月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "37020",
+    "display_name": "メジ(クロマグロ)",
+    "peak_months": "5月・4月・6月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "37300",
+    "display_name": "カジキ類",
+    "peak_months": "9月・10月・8月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "38100",
+    "display_name": "メダイ",
+    "peak_months": "1月・2月・4月",
+    "main_methods": "刺網・定置網"
+  },
+  {
+    "brand_cd": "40100",
+    "display_name": "ヒラメ",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "41000",
+    "display_name": "その他のカレイ科",
+    "peak_months": "3月・4月・2月",
+    "main_methods": "刺網・底曳網"
+  },
+  {
+    "brand_cd": "41300",
+    "display_name": "ソウハチ",
+    "peak_months": "4月・6月・3月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "41500",
+    "display_name": "ムシガレイ",
+    "peak_months": "10月・9月・4月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "41600",
+    "display_name": "ヒレグロ",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "41700",
+    "display_name": "アカガレイ",
+    "peak_months": "3月・4月・2月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "41900",
+    "display_name": "マガレイ",
+    "peak_months": "6月・5月・9月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "42000",
+    "display_name": "マコガレイ",
+    "peak_months": "4月・5月・9月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "42100",
+    "display_name": "ババガレイ",
+    "peak_months": "9月・5月・4月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "42300",
+    "display_name": "ヤナギムシガレイ",
+    "peak_months": "9月・10月・5月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "45300",
+    "display_name": "ウマヅラハギ",
+    "peak_months": "1月・4月・5月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "46000",
+    "display_name": "その他フグ類",
+    "peak_months": "5月・4月・6月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "46200",
+    "display_name": "トラフグ",
+    "peak_months": "5月・4月・3月",
+    "main_methods": "定置網・釣"
+  },
+  {
+    "brand_cd": "49000",
+    "display_name": "ギョルイ(魚類)",
+    "peak_months": "10月・11月・5月",
+    "main_methods": "定置網・刺網"
+  },
+  {
+    "brand_cd": "50000",
+    "display_name": "クジラ類",
+    "peak_months": "1月・4月・7月",
+    "main_methods": "定置網"
+  },
+  {
+    "brand_cd": "60000",
+    "display_name": "イカ類",
+    "peak_months": "4月・5月・10月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "60600",
+    "display_name": "ホタルイカ",
+    "peak_months": "1月・3月・4月",
+    "main_methods": "底曳網"
+  },
+  {
+    "brand_cd": "60900",
+    "display_name": "ソデイカ",
+    "peak_months": "12月・11月・1月",
+    "main_methods": "定置網・底曳網"
+  },
+  {
+    "brand_cd": "61100",
+    "display_name": "ケンサキイカ",
+    "peak_months": "7月・8月・6月",
+    "main_methods": "定置網・まき網"
+  },
+  {
+    "brand_cd": "61200",
+    "display_name": "ヤリイカ",
+    "peak_months": "9月・10月・3月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "61300",
+    "display_name": "アオリイカ",
+    "peak_months": "11月・12月・10月",
+    "main_methods": "定置網・その他"
+  },
+  {
+    "brand_cd": "62100",
+    "display_name": "スルメイカ",
+    "peak_months": "6月・12月・7月",
+    "main_methods": "イカ釣・定置網"
+  },
+  {
+    "brand_cd": "64000",
+    "display_name": "タコ類",
+    "peak_months": "6月・4月・9月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "64100",
+    "display_name": "マダコ",
+    "peak_months": "6月・7月・8月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "64200",
+    "display_name": "イイダコ",
+    "peak_months": "3月・5月・4月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "64300",
+    "display_name": "ミズダコ",
+    "peak_months": "6月・5月・4月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "65000",
+    "display_name": "アワビ類",
+    "peak_months": "7月・6月・8月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "66100",
+    "display_name": "サザエ",
+    "peak_months": "7月・8月・6月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "68000",
+    "display_name": "バイ類",
+    "peak_months": "7月・6月・5月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "68200",
+    "display_name": "エッチュウバイ",
+    "peak_months": "4月・11月・3月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "68600",
+    "display_name": "エゾボラモトキ",
+    "peak_months": "11月・3月・12月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "70100",
+    "display_name": "アカガイ",
+    "peak_months": "6月",
+    "main_methods": "底曳網"
+  },
+  {
+    "brand_cd": "70300",
+    "display_name": "マガキ",
+    "peak_months": "12月・1月・2月",
+    "main_methods": "その他"
+  },
+  {
+    "brand_cd": "70350",
+    "display_name": "イワガキ",
+    "peak_months": "7月・8月・6月",
+    "main_methods": "その他・底曳網"
+  },
+  {
+    "brand_cd": "71300",
+    "display_name": "チョウセンハマグリ",
+    "peak_months": "5月",
+    "main_methods": "その他"
+  },
+  {
+    "brand_cd": "71400",
+    "display_name": "コタマガイ",
+    "peak_months": "6月・7月・8月",
+    "main_methods": "刺網・釣"
+  },
+  {
+    "brand_cd": "72300",
+    "display_name": "トリガイ",
+    "peak_months": "6月・5月・7月",
+    "main_methods": "その他・底曳網"
+  },
+  {
+    "brand_cd": "74000",
+    "display_name": "貝類",
+    "peak_months": "4月・5月・6月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "75000",
+    "display_name": "エビ類",
+    "peak_months": "10月・6月・11月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "75100",
+    "display_name": "カニ類",
+    "peak_months": "4月・6月・10月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "76100",
+    "display_name": "クルマエビ",
+    "peak_months": "9月・6月・5月",
+    "main_methods": "底曳網・定置網"
+  },
+  {
+    "brand_cd": "77600",
+    "display_name": "ボタンエビ(トヤマエビ)",
+    "peak_months": "10月・9月・5月",
+    "main_methods": "底曳網・刺網"
+  },
+  {
+    "brand_cd": "77700",
+    "display_name": "シマエビ(モロトゲアカエビ)",
+    "peak_months": "7月・8月・4月",
+    "main_methods": "その他・底曳網"
+  },
+  {
+    "brand_cd": "77800",
+    "display_name": "アマエビ(ホッコクアカエビ)",
+    "peak_months": "6月・5月・10月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "78000",
+    "display_name": "ガスエビ(トゲザコエビ)",
+    "peak_months": "1月・6月・4月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "78200",
+    "display_name": "シロガス(クロザコエビ)",
+    "peak_months": "4月・5月・3月",
+    "main_methods": "底曳網"
+  },
+  {
+    "brand_cd": "80100",
+    "display_name": "加能ガニ(ズワイガニ雄)",
+    "peak_months": "11月・12月・1月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "80160",
+    "display_name": "香箱ガニ(ズワイガニ雌)",
+    "peak_months": "11月・12月",
+    "main_methods": "底曳網・その他"
+  },
+  {
+    "brand_cd": "80200",
+    "display_name": "ベニズワイ",
+    "peak_months": "7月・6月・5月",
+    "main_methods": "その他・底曳網"
+  },
+  {
+    "brand_cd": "80600",
+    "display_name": "ガザミ",
+    "peak_months": "10月・12月・11月",
+    "main_methods": "その他・定置網"
+  },
+  {
+    "brand_cd": "92100",
+    "display_name": "マナマコ",
+    "peak_months": "3月・4月・1月",
+    "main_methods": "刺網・底曳網"
+  },
+  {
+    "brand_cd": "97100",
+    "display_name": "ワカメ",
+    "peak_months": "3月・4月・5月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "97101",
+    "display_name": "ワカメ(乾)",
+    "peak_months": "4月・6月・5月",
+    "main_methods": "その他"
+  },
+  {
+    "brand_cd": "97500",
+    "display_name": "ノリ",
+    "peak_months": "1月・12月・2月",
+    "main_methods": "刺網・その他"
+  },
+  {
+    "brand_cd": "99000",
+    "display_name": "カイソウ(海藻)",
+    "peak_months": "7月・2月・6月",
+    "main_methods": "その他・刺網"
+  },
+  {
+    "brand_cd": "99800",
+    "display_name": "その他",
+    "peak_months": "5月・4月・1月",
+    "main_methods": "定置網・その他"
+  }
+]

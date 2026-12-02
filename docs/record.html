@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="2">
+<title>ひと手間の記録</title>
+<link rel="stylesheet" href="common.css?v=2">
+<style>
+  .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
+  .mode.live { background: var(--warm); }
+
+  .brand { font-size: 26px; font-weight: 700; letter-spacing: .04em; line-height: 1.3; }
+  .brand small { font-size: 13px; font-weight: 400; opacity: .85; margin-left: 6px; }
+  .who { font-size: 14px; opacity: .92; }
+  .clock { font-size: 13px; margin-top: 2px; }
+  .clock b { font-size: 19px; font-variant-numeric: tabular-nums; margin: 0 4px; }
+  .clock small { font-size: 11px; opacity: .8; }
+
+  .viewer { display: flex; gap: 6px; margin: 14px 0 10px; }
+  .viewer button { flex: 1; padding: 8px; border: 1px solid var(--sea); background: #fff; color: var(--sea);
+    border-radius: 999px; font-size: 14px; cursor: pointer; }
+  .viewer button[aria-pressed="true"] { background: var(--sea); color: #fff; }
+  .intro { background: var(--card); border-left: 4px solid var(--warm); padding: 10px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 10px; }
+  .intro .for { display: block; font-size: 11px; color: var(--sub); }
+
+  .tabs { position: sticky; top: var(--header-h, 110px); z-index: 4; display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--bg); padding: 6px 0 0; border-bottom: 2px solid var(--sea); }
+  .tabs button { border: 0; background: none; padding: 6px 2px 8px; cursor: pointer; color: var(--sub);
+    font: inherit; font-size: 12px; line-height: 1.3; display: grid; justify-items: center; gap: 3px;
+    border-radius: 8px 8px 0 0; }
+  .tabs .icon { width: 30px; height: 30px; border-radius: 50%; background: var(--sea-soft); color: var(--sea);
+    display: grid; place-items: center; }
+  .tabs .icon svg { width: 20px; height: 20px; }
+  .tabs button[aria-selected="true"] { background: var(--sea); color: #fff; font-weight: 700; }
+  .tabs button[aria-selected="true"] .icon { background: #fff; }
+  .tabs button:focus-visible { outline: 2px solid var(--warm); outline-offset: -2px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px;
+    padding: 14px; font-size: 14px; min-height: 260px; }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; color: var(--sea); display: flex; align-items: center; gap: 6px; }
+  .panel h2 svg { width: 20px; height: 20px; display: block; }
+  .pager { display: flex; justify-content: space-between; margin-top: 16px; }
+  .pager button { border: 1px solid var(--line); background: #fff; color: var(--sea); border-radius: 999px;
+    padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .pager button[hidden] { visibility: hidden; display: block; }
+  .buyer-only[hidden] { display: none; }
+  .to-vessel { display: inline-block; margin-top: 10px; font-size: 13px; }
+
+  .event { border-top: 1px solid var(--line); padding: 12px 0; }
+  .panel h2 + .event { border-top: 0; padding-top: 0; }
+  .event h3 { margin: 0 0 4px; font-size: 15px; }
+  .event .time { color: var(--sub); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .temp { font-size: 22px; font-weight: 700; color: var(--warm); font-variant-numeric: tabular-nums; }
+  .media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
+  .thermal { width: 100%; aspect-ratio: 1 / 1; max-height: 260px; border-radius: 6px; background: #20242a; color: #aab;
+    display: grid; place-items: center; font-size: 12px; overflow: hidden; }
+  .thermal img { width: 100%; height: 100%; object-fit: cover; }
+  .chart { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px 4px; }
+  .chart .cap { font-size: 12px; color: var(--sub); }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .quote { font-size: 13px; color: var(--sub); margin-top: 6px; }
+
+  .react { display: grid; gap: 10px; }
+  .react button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px;
+    font: inherit; font-size: 17px; font-weight: 700; border-radius: 12px; cursor: pointer;
+    border: 2px solid var(--sea); background: #fff; color: var(--sea); }
+  .react button.thanks { border-color: var(--warm); color: var(--warm); }
+  .react button small { font-size: 12px; font-weight: 400; }
+  .react button[aria-pressed="true"] { background: var(--sea); color: #fff; }
+  .react button.thanks[aria-pressed="true"] { background: var(--warm); color: #fff; }
+  .sent { font-size: 13px; color: var(--ok); text-align: center; min-height: 1.6em; margin: -4px 0 0; }
+</style>
+</head>
+<body>
+<div id="mode" class="mode">読み込み中…</div>
+<main>
+  <header class="top">
+    <div class="brand" id="h-brand">—</div>
+    <div class="who" id="h-who"></div>
+    <div class="clock">鮮度時計（推定）<b id="h-clock">—</b><small id="h-asof"></small></div>
+    <div class="seal off" id="h-seal">漁協<br>確認前</div>
+  </header>
+
+  <div class="viewer" role="group" aria-label="見る人">
+    <button type="button" data-viewer="buyer" aria-pressed="true">仲卸</button>
+    <button type="button" data-viewer="shop" aria-pressed="false">お店</button>
+  </div>
+
+  <div class="intro" id="intro"></div>
+  <nav class="tabs" role="tablist" aria-label="記録の分類" id="tabs"></nav>
+  <div id="panels"></div>
+  <div id="error"></div>
+</main>
+
+<script src="common.js?v=2"></script>
+<script>
+(async function () {
+  const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
+  const $ = (id) => document.getElementById(id);
+
+  // ---- 読み込み ----
+  const params = new URLSearchParams(location.search);
+  const id = (params.get("id") || "latest").replace(/[^A-Za-z0-9_-]/g, "");
+  const recordUrl = id === "latest" ? "records/latest.json" : `records/prepared/${id}.json`;
+
+  let rec, vessels, methods, brands;
+  try {
+    [rec, vessels, methods, brands] = await Promise.all([
+      getJson(recordUrl), getJson("data/vessels.json"), getJson("data/fishing_methods.json"), getJson("data/brands.json"),
+    ]);
+  } catch (e) {
+    $("mode").textContent = "読み込みエラー";
+    $("error").innerHTML = `<div class="error">${esc(e.message)}</div>`;
+    return;
+  }
+
+  const vessel = vessels.find((v) => v.vessel_id === rec.vessel_id) || {};
+  const methodName = (cd) => (methods.find((m) => m.fishing_method_cd === String(cd)) || {}).name;
+  const brandOf = (cd) => brands.find((b) => b.brand_cd === String(cd)) || {};
+  const events = rec.events || [];
+
+  // ---- 上部 ----
+  const modeEl = $("mode");
+  if (rec.data_mode === "live") { modeEl.textContent = "いま撮影したデータ"; modeEl.classList.add("live"); }
+  else { modeEl.textContent = "事前に処理したデータ"; }
+
+  const brandNames = [...new Set(events.map((e) => brandOf(e.brand_cd).display_name || e.brand_name).filter(Boolean))];
+  const totalCount = events.reduce((n, e) => n + (e.count || 0), 0);
+  $("h-brand").innerHTML = brandNames.length
+    ? `${esc(brandNames.join("・"))}<small>${totalCount ? `計${totalCount}本` : ""}</small>`
+    : "銘柄 要確認";
+  $("h-who").textContent = [vessel.vessel_name, vessel.fisher_name].filter(Boolean).join("／") || "船 要確認";
+
+  // ---- 鮮度時計（推定）：最初に締めた時刻から「基準の時刻」まで ----
+  // freshness.as_of があればその時刻で止めて「○時点」を付ける（事前モード）。無ければ今の時刻で進める（ライブ）
+  const firstKill = events.map((e) => new Date(e.time)).filter((d) => !isNaN(d)).sort((a, b) => a - b)[0];
+  const asOf = rec.freshness?.as_of ? new Date(rec.freshness.as_of) : null;
+  const clockText = () => {
+    if (!firstKill) return "締めた時刻 要確認";
+    const min = Math.max(0, Math.floor(((asOf || new Date()) - firstKill) / 60000));
+    const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+    return `締めて${d ? d + "日" : ""}${h}時間${String(m).padStart(2, "0")}分`;
+  };
+  const asOfText = asOf ? `${fmtTime(rec.freshness.as_of)}時点` : "";
+  const tick = () => {
+    $("h-clock").textContent = clockText();
+    document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clockText()));
+  };
+  $("h-asof").textContent = asOfText;
+
+  const seal = $("h-seal");
+  if (rec.certified_by_coop) { seal.className = "seal on"; seal.innerHTML = `${esc(vessel.issued_by || "漁協")}<br>確認済`; }
+
+  // ---- 漁法（イベントの上書き → 記録全体）----
+  const SOURCE_LABEL = { vessel: ["船台帳から", "auto"], coop: ["漁協が確定", "measured"], unknown: ["要確認", "check"] };
+  const recordMethod = () => {
+    const name = rec.fishing_method_cd ? methodName(rec.fishing_method_cd) : null;
+    const [label, cls] = SOURCE_LABEL[rec.fishing_method_source] || SOURCE_LABEL.unknown;
+    if (!name || rec.fishing_method_source === "unknown") return `<span class="tag check">漁法 要確認</span>`;
+    return `${esc(name)}<span class="tag ${cls}">${label}</span>`;
+  };
+  const eventMethod = (e) => {
+    if (e.fishing_method_cd == null) return null;
+    return `${esc(methodName(e.fishing_method_cd) || "不明な漁CD " + e.fishing_method_cd)}<span class="tag auto">この魚のみ</span>`;
+  };
+
+  // ---- 冷えていく様子（表面温度の折れ線）----
+  const coolingChart = (e) => {
+    const pts = (e.cooling || [])
+      .map((p) => ({ t: new Date(p.time), c: p.surface_temp_c }))
+      .filter((p) => !isNaN(p.t) && typeof p.c === "number")
+      .sort((a, b) => a.t - b.t);
+    if (pts.length < 2) return `<div class="chart"><div class="cap">冷えていく様子：記録なし</div></div>`;
+    const t0 = pts[0].t, mins = pts.map((p) => (p.t - t0) / 60000), last = mins[mins.length - 1];
+    const yMax = Math.max(5, Math.ceil(Math.max(...pts.map((p) => p.c)) / 5) * 5);
+    const W = 300, H = 140, L = 30, R = 14, T = 16, B = 24;
+    const x = (m) => L + (m / last) * (W - L - R), y = (c) => T + (1 - Math.max(0, c) / yMax) * (H - T - B);
+    const grid = [0, yMax / 2, yMax].map((v) =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e2ddd2"/>
+       <text x="${L - 4}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#5b6870">${v}℃</text>`).join("");
+    const line = pts.map((p, i) => `${x(mins[i]).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
+    const dots = pts.map((p, i) => `<circle cx="${x(mins[i])}" cy="${y(p.c)}" r="3" fill="#b5482b"/>`).join("");
+    const first = pts[0], end = pts[pts.length - 1];
+    return `<div class="chart">
+      <div class="cap">冷えていく様子：${Math.round(last)}分で ${esc(first.c)}℃ → <strong>${esc(end.c)}℃</strong><span class="tag measured">表面温度・測定</span></div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="締めてから${Math.round(last)}分で表面温度が${first.c}℃から${end.c}℃に下がった">
+        ${grid}
+        <polyline points="${line}" fill="none" stroke="#b5482b" stroke-width="2"/>${dots}
+        <text x="${x(0) + 6}" y="${y(first.c) + 2}" font-size="11" fill="#1d2a33">${first.c}℃</text>
+        <text x="${x(last)}" y="${y(end.c) - 7}" text-anchor="end" font-size="11" font-weight="700" fill="#1d2a33">${end.c}℃</text>
+        <text x="${L}" y="${H - 6}" font-size="10" fill="#5b6870">締めた時</text>
+        <text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="10" fill="#5b6870">${Math.round(last)}分後</text>
+      </svg></div>`;
+  };
+
+  // ---- タブの中身 ----
+  const cards = [
+    {
+      num: 1, icon: "boat", short: "船・漁師", title: "船・漁師", html: `
+      <dl>
+        <dt>船名</dt><dd>${esc(vessel.vessel_name) || UNSET}</dd>
+        <dt>漁師</dt><dd>${esc(vessel.fisher_name) || UNSET}</dd>
+        <dt>漁港</dt><dd>${esc(vessel.port) || UNSET}</dd>
+        <dt>お墨付き</dt><dd>${rec.certified_by_coop ? `${esc(vessel.issued_by)}が確認済み` : '<span class="tag check">漁協の確認前</span>'}
+          ${rec.confirmed_by_fisher ? '<span class="tag measured">漁師が確認</span>' : ""}</dd>
+      </dl>
+      <p class="note">漁師のひと言</p>
+      ${rec.fisher_comment ? `<p class="comment">${esc(rec.fisher_comment)}</p>` : UNSET}
+      <div class="buyer-only">
+        <p class="note">船の登録情報</p>
+        ${registrationHtml(vessel)}
+      </div>
+      ${vessel.vessel_id ? `<a class="to-vessel" href="${H.withVersion(`vessel.html?id=${encodeURIComponent(vessel.vessel_id)}`)}">この船のページを見る →</a>` : ""}`,
+    },
+    {
+      num: 2, icon: "net", short: "漁", title: "漁", html: `
+      <dl>
+        <dt>記録開始</dt><dd>${fmtTime(rec.trip_start)}</dd>
+        <dt>記録終了</dt><dd>${fmtTime(rec.trip_end)}</dd>
+        <dt>漁法</dt><dd>${recordMethod()}</dd>
+        <dt>海域</dt><dd>${esc(rec.sea_area) || UNSET}</dd>
+      </dl>
+      <p class="note">詳しい漁場は表示しません。</p>`,
+    },
+    {
+      num: 3, icon: "hand", short: "ひと手間", title: "締め・処理（ひと手間）", html: events.length ? events.map((e) => `
+      <div class="event">
+        <h3>${esc(brandOf(e.brand_cd).display_name || e.brand_name || "銘柄 要確認")}　${esc(e.action || "締め方 要確認")}
+          <span class="time">${fmtTime(e.time)}</span></h3>
+        <div>締めたときの魚体温度 <span class="temp">${e.fish_surface_temp_c != null ? esc(e.fish_surface_temp_c) + "℃" : "—"}</span>
+          <span class="tag measured">表面温度・測定</span></div>
+        ${eventMethod(e) ? `<div>漁法：${eventMethod(e)}</div>` : ""}
+        <div class="media">
+          <div class="thermal">${e.thermal_frame ? `<img src="${esc(e.thermal_frame)}" alt="締めたときのサーモ画像" onerror="this.parentNode.textContent='サーモ画像（準備中）'">` : "サーモ画像なし"}</div>
+          ${coolingChart(e)}
+        </div>
+        <div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>
+      </div>`).join("") + `
+      <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。</p>`
+        : '<p><span class="tag check">締めの記録 要確認</span></p>',
+    },
+    {
+      num: 4, icon: "fish", short: "魚", title: "魚そのもの", html: events.map((e) => {
+        const b = brandOf(e.brand_cd);
+        return `<div class="event"><dl>
+          <dt>銘柄</dt><dd>${esc(b.display_name || e.brand_name) || UNSET}<span class="muted buyer-only">（銘柄CD ${esc(e.brand_cd)}）</span></dd>
+          <dt>本数</dt><dd>${e.count != null ? esc(e.count) + "本" : '<span class="tag check">要確認</span>'}</dd>
+          <dt>旬</dt><dd>${esc(b.peak_months) || UNSET}<span class="muted">（石川県の水揚げが多い月）</span></dd>
+        </dl></div>`;
+      }).join("") + `
+      <div class="event"><dl>
+        <dt>鮮度時計（推定）</dt><dd><strong data-clock></strong> <span class="muted">${esc(asOfText)}</span><span class="tag estimated">推定</span></dd>
+      </dl></div>
+      <p class="caution">鮮度時計は記録から計算した<strong>推定</strong>です（${esc(rec.freshness?.basis || "締め方・時刻・温度から推定")}）。</p>`,
+    },
+    {
+      num: 5, icon: "voice", short: "評価・声", title: "評価・声", html: `
+      <p class="muted" style="margin-top:0">この魚はいかがでしたか。気持ちは漁協を通じて漁師に届きます。</p>
+      <div class="react">
+        <button type="button" class="thanks" data-react="thanks" aria-pressed="false">あんやと <small>（ありがとう）</small></button>
+        <p class="sent" data-sent="thanks"></p>
+        <button type="button" data-react="nominate" aria-pressed="false">この船を指名したい</button>
+        <p class="sent" data-sent="nominate"></p>
+      </div>
+      <p class="note">デモ用の仮の動きです。実際には送信しません（この端末にだけ記録します）。</p>`,
+    },
+  ];
+
+  // ---- タブ ----
+  $("tabs").innerHTML = cards.map((c) => `
+    <button type="button" role="tab" id="tab-${c.num}" aria-controls="panel-${c.num}" aria-selected="false" tabindex="-1">
+      <span class="icon" aria-hidden="true">${ICONS[c.icon]}</span>${c.short}</button>`).join("");
+  $("panels").innerHTML = cards.map((c, i) => `
+    <section class="panel" role="tabpanel" id="panel-${c.num}" aria-labelledby="tab-${c.num}" hidden>
+      <h2><span aria-hidden="true">${ICONS[c.icon]}</span>${c.title}</h2>${c.html}
+      <div class="pager">
+        <button type="button" data-go="${c.num - 1}" ${i === 0 ? "hidden" : ""}>← ${i > 0 ? cards[i - 1].short : ""}</button>
+        <button type="button" data-go="${c.num + 1}" ${i === cards.length - 1 ? "hidden" : ""}>${i < cards.length - 1 ? cards[i + 1].short : ""} →</button>
+      </div>
+    </section>`).join("");
+
+  tick();
+  if (!asOf) setInterval(tick, 30000);
+
+  const tabsEl = $("tabs");
+  const headerEl = document.querySelector("header.top");
+  const syncHeaderHeight = () => document.documentElement.style.setProperty("--header-h", headerEl.offsetHeight + "px");
+  syncHeaderHeight(); addEventListener("resize", syncHeaderHeight);
+
+  const showTab = (n, { focus = false, scroll = false } = {}) => {
+    n = Math.min(Math.max(1, n), cards.length);
+    cards.forEach((c) => {
+      const on = c.num === n;
+      const tab = $(`tab-${c.num}`);
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      $(`panel-${c.num}`).hidden = !on;
+    });
+    history.replaceState(null, "", `${location.search}#tab${n}`);
+    if (focus) $(`tab-${n}`).focus();
+    // タブより下までスクロールしていたら、タブが見える位置に戻す
+    if (scroll && tabsEl.getBoundingClientRect().top <= parseFloat(getComputedStyle(tabsEl).top) + 1) {
+      scrollTo({ top: $("panels").offsetTop - tabsEl.offsetHeight - headerEl.offsetHeight, behavior: "smooth" });
+    }
+  };
+  const current = () => +(document.querySelector('[role="tab"][aria-selected="true"]')?.id.slice(4) || 1);
+  tabsEl.addEventListener("click", (ev) => {
+    const b = ev.target.closest('[role="tab"]');
+    if (b) showTab(+b.id.slice(4), { scroll: true });
+  });
+  tabsEl.addEventListener("keydown", (ev) => {
+    const keys = { ArrowLeft: current() - 1, ArrowRight: current() + 1, Home: 1, End: cards.length };
+    if (ev.key in keys) { ev.preventDefault(); showTab(keys[ev.key], { focus: true }); }
+  });
+  $("panels").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-go]");
+    if (b) showTab(+b.dataset.go, { scroll: true });
+  });
+  // 左右のスワイプでも切り替える（縦のスクロールや画像・グラフの上では反応しない）
+  let touch = null;
+  $("panels").addEventListener("touchstart", (ev) => {
+    if (ev.target.closest(".thermal, .chart")) { touch = null; return; }
+    touch = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+  }, { passive: true });
+  $("panels").addEventListener("touchend", (ev) => {
+    if (!touch) return;
+    const dx = ev.changedTouches[0].clientX - touch.x, dy = ev.changedTouches[0].clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) showTab(current() + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+
+  showTab(+(location.hash.match(/^#tab(\d)$/)?.[1] || 1));
+
+  // ---- 見る人の切り替え（上の紹介文も切り替える）----
+  const setViewer = (v) => {
+    document.querySelectorAll("[data-viewer]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewer === v)));
+    document.querySelectorAll(".buyer-only").forEach((el) => (el.hidden = v !== "buyer"));
+    const text = v === "buyer" ? rec.text_for_buyers : rec.text_for_shops;
+    $("intro").innerHTML = `<span class="for">${v === "buyer" ? "仲卸のみなさんへ" : "お店のみなさんへ"}</span>${esc(text) || UNSET}`;
+  };
+  document.querySelectorAll("[data-viewer]").forEach((b) => b.addEventListener("click", () => setViewer(b.dataset.viewer)));
+  setViewer("buyer");
+
+  // ---- 評価（仮の動き：押すと「漁協に届きました」）----
+  const key = `reaction:${rec.record_id}`;
+  const sent = JSON.parse(localStorage.getItem(key) || "{}");
+  const markSent = (kind) => {
+    document.querySelector(`[data-react="${kind}"]`).setAttribute("aria-pressed", "true");
+    document.querySelector(`[data-sent="${kind}"]`).textContent = `${vessel.issued_by || "漁協"}に届きました`;
+  };
+  Object.keys(sent).forEach(markSent);
+  document.querySelectorAll("[data-react]").forEach((b) => b.addEventListener("click", () => {
+    sent[b.dataset.react] = new Date().toISOString();
+    localStorage.setItem(key, JSON.stringify(sent));
+    markSent(b.dataset.react);
+  }));
+})();
+</script>
+</body>
+</html>
