@@ -1,2 +1,6 @@
 anthropic
 pillow
+# 動画の処理（src/extract.py・transcribe.py・detect_events.py）。ffmpeg は別に入れる（README を参照）
+faster-whisper
+numpy
+pykakasi
