@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2">
+<meta name="app-version" content="3">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=2">
+<link rel="stylesheet" href="common.css?v=3">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -92,7 +92,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=2"></script>
+<script src="common.js?v=3"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -234,7 +234,7 @@
           <div class="thermal">${e.thermal_frame ? `<img src="${esc(e.thermal_frame)}" alt="締めたときのサーモ画像" onerror="this.parentNode.textContent='サーモ画像（準備中）'">` : "サーモ画像なし"}</div>
           ${coolingChart(e)}
         </div>
-        <div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>
+        ${String(e.transcript ?? "").trim() ? `<div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>` : ""}
       </div>`).join("") + `
       <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。</p>`
         : '<p><span class="tag check">締めの記録 要確認</span></p>',
