@@ -19,6 +19,10 @@
 
 ## 作るもの
 1. **処理スクリプト（Python）**：締め作業の動画から情報を取り出し、JSONにまとめる
+   - 先に、**サーモ画像から締データを作る処理**（`src/process_images.py`）を作った（後述「サーモ画像からの処理」）
+   - Python のコードは `src/` に置く（docs/ は Web 公開されるので置かない）。必要なライブラリは `requirements.txt`
+
+船台帳・漁法のデータ設計は `design/データ設計メモ_船台帳と漁法.md` にまとめている（チーム向け）。
 2. **表示画面（HTML）**：JSONを読み込み、箱のQRの先の画面として表示する。GitHub Pagesで公開する
 3. **モード切り替えと監視のスクリプト（Python）**：事前モード／ライブモードの切り替え、Googleドライブに届いた動画の自動処理（後述「デモのモード」）
 
@@ -96,6 +100,27 @@
 6. 仲卸・お店向けの紹介文を作る（AI API）
 7. 結果を JSON に書き出す（形式は samples/catch_record_sample.json を参照）
 8. 動画の撮影開始時刻（ファイルの作成時刻や船のQRを読んだ時刻）と、動画内の秒数を足して、実際の時刻にする
+
+### サーモ画像からの処理（src/process_images.py）
+動画の前段として、スマホで撮ったサーモ画像（アプリの画面のスクリーンショット）から締データを作る。
+
+```
+python src/process_images.py --vessel V001             # samples/thermal/ から取り込み、docs/records/prepared/ に書き出す
+python src/process_images.py --vessel V001 --latest    # latest.json（箱のQRの先）にもコピーする
+python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結果を見る
+```
+
+- **取り込み元**は `src/image_sources/` で差し替えられる。今はローカルのフォルダ（`local.py`）。Google Drive は同じ形（`ImageSource`）で足し、`process_images.py` の `make_source` で選べるようにする
+- **画像の置き方**：`samples/thermal/<魚ごとのフォルダ>/` に置く。時刻順で最初の1枚が締めた時、残りが冷えていく様子（`cooling`）
+  - フォルダ名を `ブリ_神経締め_3`（銘柄_締め方_本数）にすると、銘柄・締め方・本数を読む（試験用。声と組み合わせるまでの仮の入れ方）。読めなければ要確認
+- **撮影時刻**：画像の撮影情報（EXIF）→ ファイル名（`…20261201…_061432` のような日付と時刻）→ ファイルの更新時刻 の順
+- **温度**：Claude API（`src/read_temp.py`、モデル `claude-opus-5-5`）で、四角い範囲の平均温度 Avg を読む。Avg が画面に出ていない画像は推測せず要確認にする
+  - APIキーは `.env` の `ANTHROPIC_API_KEY`。キーが無くても処理は止めず、温度を要確認にして書き出す
+  - 同じ画像は二度 API に送らない（結果を `output/temp_cache.json` に残す。`output/` はコミットしない）
+- **出力**：`docs/records/prepared/<記録ID>.json`（記録ID は `R<日付>-<船ID>-<連番>`）と、締めた時の画像 `docs/frames/<記録ID>_<時刻>.png`
+  - 漁法は「漁法の決め方」のとおり船台帳から決める。分からないところは `null` にし、`review_notes` に要確認の理由を書く
+  - 画像だけでは分からない項目（海域、漁師のひと言、紹介文、声の文字起こし）は `null`。`freshness.as_of` は既定で最後の画像の時刻（`--as-of` で変えられる）
+  - `events[].source_images` に、使った画像と温度の読み取り結果（画面に見えた文字）を残す（人が確かめるため）
 
 ## 設計の方針
 - 数値（時刻・温度）はプログラムで正確に出す。言葉の処理（抽出、紹介文）はAIに任せる。最後は人が確認する前提（漁師が確認、漁協がお墨付き）
