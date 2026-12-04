@@ -147,7 +147,7 @@ python src/process_video.py <動画のパス> --vessel V001 --estimate
 # 3. 書き出さずに結果を見る（API は呼ぶ。結果はキャッシュに残るので、4. では同じ分を呼ばない）
 python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-02T05:00 --emissivity 0.96 --distance 0.3 --dry-run
 
-# 4. 書き出す（docs/records/prepared/<記録ID>.json と docs/frames/）。箱のQRの先にも出すなら --latest
+# 4. 書き出す（docs/records/prepared/<記録ID>.json と docs/frames/。--mode live なら docs/records/live/）。箱のQRの先にも出すなら --latest
 python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-02T05:00 --emissivity 0.96 --distance 0.3
 
 # 5. 要確認（review_notes）を人が確かめたら、漁師の確認と漁協のお墨付きを付ける
@@ -194,7 +194,30 @@ python src/certify.py <記録ID> --fisher   # 漁師の確認だけ（--coop で
 python src/certify.py <記録ID> --undo     # 外す
 ```
 
-`docs/records/prepared/<記録ID>.json` を直し、latest.json が同じ記録ならそちらもそろえます。
+`docs/records/prepared/<記録ID>.json`（無ければ `live/`）を直し、latest.json が同じ記録ならそちらもそろえます。
+
+## デモのモードを切り替える（switch_mode.py）
+
+箱のQRの先（`docs/records/latest.json`）に、事前モード（`docs/records/prepared/`）かライブモード（`docs/records/live/`。コミットしない）の記録をコピーします。
+
+```
+python src/switch_mode.py status              # 今の latest.json の記録ID・モード・銘柄
+python src/switch_mode.py prepared            # 事前モード（記録IDを省くと config/demo.json の prepared_record_id）
+python src/switch_mode.py live                # ライブモード（省くと live/ の一番新しい記録）
+python src/switch_mode.py prepared --push     # ライブで失敗したら、これだけで事前モードに戻す
+```
+
+- コピーの前に点検し（JSON・必要な項目・data_mode・画像があるか）、だめなら latest.json を変えずに止めます
+- 上書き前の latest.json は `output/latest_backup/` に残ります
+- `--push` は latest.json とその記録の画像だけをコミットして push します。リモートの方が新しくて断られたら、`git pull` してからもう一度実行します（自動では pull しません）
+
+## QR を作る（make_qr.py）
+
+```
+python src/make_qr.py
+```
+
+`output/qr/` に、箱のQR（`record.html?id=latest`）と船ごとのQR（`vessel.html?id=<船ID>`）を PNG で作ります。300dpi で印刷すると約5cm角です。QR には `?v=` を付けません（印刷し直さないため）。
 
 ### 試し撮りの動画が無いとき
 

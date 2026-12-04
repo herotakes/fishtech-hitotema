@@ -100,7 +100,7 @@
 ### 画面が読むデータ（GitHub Pages は docs/ しか公開しない）
 - `data/` が元データ。`python src/build_site_data.py` で `docs/data/` に書き出す（`vessels.json`、`fishing_methods.json`、銘柄マスタから画面用の列だけ取り出した `brands.json`）
 - `docs/data/` は手で直さない。`data/` を直したら書き出し直す
-- 記録は `docs/records/latest.json`（QRの先が読む）と `docs/records/prepared/`（事前モードの元データ）。どちらのデータかは記録の `data_mode`（`"prepared"`／`"live"`）で画面に表示する
+- 記録は `docs/records/latest.json`（QRの先が読む）と `docs/records/prepared/`（事前モードの元データ）、`docs/records/live/`（ライブモードの元データ。来場者の記録なのでコミットしない）。処理は記録の `data_mode` で置き場所を分ける。どちらのデータかは記録の `data_mode`（`"prepared"`／`"live"`）で画面に表示する
 
 ## 処理の流れ
 1. 動画から音声とコマを取り出す（ffmpeg / OpenCV）

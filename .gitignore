@@ -5,3 +5,6 @@
 __pycache__/
 .venv/
 output/
+
+# ライブモードの記録（来場者の記録は GitHub に残さない。箱のQRの先は latest.json だけを push する）
+docs/records/live/

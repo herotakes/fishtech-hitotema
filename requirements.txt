@@ -4,3 +4,5 @@ pillow
 faster-whisper
 numpy
 pykakasi
+# QR を作る（src/make_qr.py）
+qrcode[pil]

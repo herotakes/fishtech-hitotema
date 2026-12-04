@@ -21,7 +21,8 @@ from read_temp import PanelReading, summarize
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 DOCS = ROOT / "docs"
-PREPARED = DOCS / "records" / "prepared"
+PREPARED = DOCS / "records" / "prepared"  # 事前モードの記録（コミットする）
+LIVE = DOCS / "records" / "live"          # ライブモードの記録（来場者の記録。コミットしない）
 LATEST = DOCS / "records" / "latest.json"
 FRAMES = DOCS / "frames"
 FRAME_WIDTH = 800  # 画面に出す画像の横幅（px）
@@ -66,7 +67,7 @@ def iso(t: datetime | None) -> str | None:
 def next_record_id(vessel_id: str, day: datetime) -> str:
     base = f"R{day:%Y%m%d}-{vessel_id}-"
     n = 1
-    while (PREPARED / f"{base}{n:02d}.json").exists():
+    while any((d / f"{base}{n:02d}.json").exists() for d in (PREPARED, LIVE)):
         n += 1
     return f"{base}{n:02d}"
 
@@ -118,14 +119,25 @@ def record_shell(*, record_id: str, vessel: dict, events: list[dict], trip_start
     }
 
 
+def record_dir(data_mode: str | None) -> Path:
+    """記録の置き場所：data_mode が live なら docs/records/live/、それ以外は docs/records/prepared/"""
+    return LIVE if data_mode == "live" else PREPARED
+
+
+def find_record(record_id: str) -> Path | None:
+    """記録IDから記録のファイルを探す（prepared/ → live/ の順）"""
+    return next((p for p in (d / f"{record_id}.json" for d in (PREPARED, LIVE)) if p.exists()), None)
+
+
 def write_record(record: dict, frames: dict[str, bytes], latest: bool) -> Path:
-    """記録と画像を docs/ に書き出す。frames：{"frames/…jpg": 中身}"""
-    PREPARED.mkdir(parents=True, exist_ok=True)
+    """記録と画像を docs/ に書き出す。frames：{"frames/…jpg": 中身}。記録は data_mode で prepared/ か live/ に置く"""
+    folder = record_dir(record.get("data_mode"))
+    folder.mkdir(parents=True, exist_ok=True)
     for rel, data in frames.items():
         path = DOCS / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    out = PREPARED / f"{record['record_id']}.json"
+    out = folder / f"{record['record_id']}.json"
     out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\n書き出し: {out.relative_to(ROOT)}")
     for rel in frames:

@@ -6,7 +6,7 @@
     python src/certify.py R20261201-V001-02 --coop     # 漁協のお墨付きだけ
     python src/certify.py R20261201-V001-02 --undo     # 外す（確認前に戻す）
 
-- docs/records/prepared/<記録ID>.json を直す。latest.json が同じ記録なら、そちらもそろえて直す
+- docs/records/prepared/<記録ID>.json（無ければ live/<記録ID>.json）を直す。latest.json が同じ記録なら、そちらもそろえて直す
 - 両方そろうと、AI が作った紹介文の印（text_generated.reviewed）も確認済みになり、画面の印が「確認済み」に変わる
 - 要確認（review_notes）が残っていても付けられる（人が確かめた前提）。残っている件数は表示する
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from build_record import LATEST, PREPARED, ROOT, print_check_url  # noqa: E402
+from build_record import LATEST, ROOT, find_record, print_check_url  # noqa: E402
 from image_sources.base import JST  # noqa: E402
 
 
@@ -48,9 +48,9 @@ def main() -> None:
     args = ap.parse_args()
     fisher, coop = (args.fisher, args.coop) if (args.fisher or args.coop) else (True, True)
 
-    path = PREPARED / f"{args.record_id}.json"
-    if not path.exists():
-        raise SystemExit(f"記録がありません: {path.relative_to(ROOT)}")
+    path = find_record(args.record_id)
+    if path is None:
+        raise SystemExit(f"記録がありません: docs/records/prepared/ にも live/ にも {args.record_id}.json が無い")
     targets = [path]
     if LATEST.exists() and json.loads(LATEST.read_text(encoding="utf-8")).get("record_id") == args.record_id:
         targets.append(LATEST)
