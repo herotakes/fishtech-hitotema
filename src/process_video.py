@@ -8,8 +8,10 @@
 <動画> の代わりに output/<動画名> を渡してもよい。
 
 流れ:
-    4. 締めの発話の前後のコマから、左上のパネルの温度を読む（Cen が主、R1 Avg が補助。中央値）
-       締めの後、次の締めか「終わり」まで一定の間隔で Cen を読み、冷えていく様子（cooling）にする
+    4. 締めの発話の1〜4秒後のコマから、左上のパネルの温度を読む（Cen が主、R1 Avg が補助。中央値）
+       --cooling を付けたときだけ、締めの後、次の締めか「終わり」まで一定の間隔（既定10秒）で Cen を読み、
+       冷えていく様子（cooling）にする。締めの発話から5秒（手や包丁が映り込む）と、
+       次の発話の直前5秒（次の魚が十字に入る）は使わない
     5. 発話から銘柄・本数を取り出す（Claude API。銘柄マスタの候補から選ばせる）。漁法は船台帳から
     6. 仲卸・お店向けの紹介文を作る（Claude API。記録の事実だけから。AI が作った印を残す）
     7. 記録のJSONに書き出す（docs/records/prepared/<記録ID>.json、締めた時の画像は docs/frames/）
@@ -53,23 +55,50 @@ def nearest(frames: list[dict], t: float, within: float) -> dict | None:
     return f if f and abs(f["time_s"] - t) <= within else None
 
 
-def plan_frames(kills: list[dict], frames: list[dict], end_s: float, duration: float,
-                kill_window: float, interval: float) -> list[dict]:
-    """締めごとに、温度を読むコマを決める"""
+# 冷えていく様子に使わない時間（秒）
+COOLING_SKIP_AFTER_S = 5.0   # 締めの発話から：手や包丁が映り込むため
+COOLING_SKIP_BEFORE_S = 5.0  # 次の発話（次の締め・「終わり」）の直前：次の魚が十字に入るため
+
+
+# 締めた時の温度を読むコマ：締めの発話（締め方の言葉を言い始めた秒数）の何秒後から何秒後まで
+KILL_FROM_S = 1.0
+KILL_TO_S = 4.0
+
+
+def plan_frames(kills: list[dict], frames: list[dict], next_starts: list[float],
+                kill_from: float, kill_to: float, interval: float | None,
+                skip_after: float = COOLING_SKIP_AFTER_S, skip_before: float = COOLING_SKIP_BEFORE_S) -> list[dict]:
+    """締めごとに、温度を読むコマを決める。next_starts：締めごとの、次の発話（次の締めか「終わり」）の始まりの秒数
+
+    締めた時の温度：締めの発話の kill_from〜kill_to 秒後のコマ（中央値を使う）
+    冷えていく様子：interval が None なら読まない（既定）。interval 秒ごとのコマを読むが、
+                    締めの発話から skip_after 秒と、次の発話の直前 skip_before 秒は使わない
+    """
     plans = []
-    for i, k in enumerate(kills):
+    for k, nxt in zip(kills, next_starts):
         t = k["time_s"]
-        kill_frames = [f for f in frames if abs(f["time_s"] - t) <= kill_window] or \
-                      [f for f in [nearest(frames, t, 5.0)] if f]
-        nxt = kills[i + 1]["time_s"] if i + 1 < len(kills) else (end_s if end_s > t else duration)
+        kill_frames = [f for f in frames if t + kill_from <= f["time_s"] <= t + kill_to] or \
+                      [f for f in [nearest(frames, t + (kill_from + kill_to) / 2, 5.0)] if f]
+        lo, hi = t + max(skip_after, kill_to), nxt - skip_before
         cooling, j = [], 1
-        while t + j * interval < nxt:
+        while interval and t + j * interval <= hi:
             f = nearest(frames, t + j * interval, max(1.0, interval / 2))
-            if f and f["time_s"] > t + kill_window and f not in cooling:
+            if f and lo <= f["time_s"] <= hi and f not in cooling:
                 cooling.append(f)
             j += 1
-        plans.append({"kill": k, "kill_frames": kill_frames, "cooling_frames": cooling, "until_s": nxt})
+        plans.append({"kill": k, "kill_frames": kill_frames, "cooling_frames": cooling, "until_s": nxt,
+                      "cooling_from_s": lo, "cooling_to_s": hi})
     return plans
+
+
+def next_utterance_starts(events: list[dict], kills: list[dict], end_s: float, duration: float) -> list[float]:
+    """締めごとに、次の発話（次の締めか「終わり」）の始まりの秒数。言い始め（utterance_start）を使う"""
+    marks = sorted((e.get("utterance_start", e["time_s"]), e["time_s"]) for e in events if e["type"] in ("kill", "end"))
+    out = []
+    for k in kills:
+        later = [start for start, t in marks if t > k["time_s"]]
+        out.append(later[0] if later else (end_s if end_s > k["time_s"] else duration))
+    return out
 
 
 def main() -> None:
@@ -84,8 +113,8 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="書き出さずに結果を表示する（API は呼ぶ）")
     ap.add_argument("--estimate", action="store_true", help="API を呼ぶ回数を表示して終わる")
     ap.add_argument("--no-cache", action="store_true", help="API の結果のキャッシュを使わない")
-    ap.add_argument("--kill-window", type=float, default=2.0, help="締めの発話の前後何秒のコマの温度を読むか（既定 2）")
-    ap.add_argument("--cooling-interval", type=float, default=60.0, help="冷えていく様子を読む間隔（秒。既定 60）")
+    ap.add_argument("--cooling", action="store_true", help="冷えていく様子も読む（既定は読まない）")
+    ap.add_argument("--cooling-interval", type=float, default=10.0, help="--cooling のとき、読む間隔（秒。既定 10）")
     ap.add_argument("--panel-crop", help="温度のパネルの位置（x,y,幅,高さ の割合。既定 0,0,0.28,0.34。none で切り抜かない）")
     ap.add_argument("--emissivity", type=float, help="サーモの放射率の設定値（例：0.96）")
     ap.add_argument("--distance", type=float, help="サーモの距離の設定値（m。例：0.3）")
@@ -111,7 +140,8 @@ def main() -> None:
     real = lambda s: start + timedelta(seconds=s)  # noqa: E731
 
     # 4. 温度を読むコマを決め、API の回数を出す
-    plans = plan_frames(kills, frames, ev["end_s"], duration, args.kill_window, args.cooling_interval)
+    plans = plan_frames(kills, frames, next_utterance_starts(ev["events"], kills, ev["end_s"], duration),
+                        KILL_FROM_S, KILL_TO_S, args.cooling_interval if args.cooling else None)
     reader = TempReader(use_cache=not args.no_cache, crop=parse_crop(args.panel_crop))
     files = sorted({f["file"] for p in plans for f in p["kill_frames"] + p["cooling_frames"]})
     data = {f: (out / f).read_bytes() for f in files if (out / f).exists()}
@@ -156,7 +186,7 @@ def main() -> None:
         kill_readings = [readings[f["file"]] for f in p["kill_frames"]]
         s = summarize(kill_readings)
         if not kill_readings:
-            s.reasons = ["前後のコマが無く温度を読んでいない"]
+            s.reasons = ["締めの発話の後のコマが無く温度を読んでいない"]
         for reason in s.reasons:
             notes.append(f"{label}の締めた時の温度：{reason}ため要確認")
 
@@ -172,7 +202,9 @@ def main() -> None:
             except Exception as e:
                 notes.append(f"{label}：締めた時の画像を保存できないため要確認（{e}）")
 
-        cooling = [{"time": iso(kt), "surface_temp_c": s.temp_c, "temp_source": s.temp_source}] if s.temp_c is not None else []
+        cooling = []
+        if args.cooling and s.temp_c is not None:  # 冷えていく様子の最初の点は、締めた時の温度
+            cooling.append({"time": iso(kt), "surface_temp_c": s.temp_c, "temp_source": s.temp_source})
         unread, flagged = 0, []
         for f in p["cooling_frames"]:
             c = summarize([readings[f["file"]]])
@@ -188,9 +220,10 @@ def main() -> None:
             notes.append(f"{label}の冷えていく様子（{item}）ため要確認")
         if len(flagged) > 3:
             notes.append(f"{label}の冷えていく様子：ほかに{len(flagged) - 3}点で温度の点検に引っかかったため要確認")
-        if len(cooling) < 2:
-            notes.append(f"{label}の冷えていく様子：点が足りないため要確認（次の締めまで {p['until_s'] - k['time_s']:.0f} 秒、"
-                         f"読む間隔 {args.cooling_interval:g} 秒）")
+        if args.cooling and len(cooling) < 2:
+            usable = max(0.0, p["cooling_to_s"] - p["cooling_from_s"])
+            notes.append(f"{label}の冷えていく様子：点が足りないため要確認（次の発話まで {p['until_s'] - k['time_s']:.0f} 秒、"
+                         f"前後の{COOLING_SKIP_AFTER_S:g}秒ずつを除くと {usable:.0f} 秒、読む間隔 {args.cooling_interval:g} 秒）")
 
         if br:
             for reason in br.reasons:

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="4">
+<meta name="app-version" content="5">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=4">
+<link rel="stylesheet" href="common.css?v=5">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -94,7 +94,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=4"></script>
+<script src="common.js?v=5"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -191,7 +191,7 @@
       .map((p) => ({ t: new Date(p.time), c: p.surface_temp_c }))
       .filter((p) => !isNaN(p.t) && typeof p.c === "number")
       .sort((a, b) => a.t - b.t);
-    if (pts.length < 2) return `<div class="chart"><div class="cap">冷えていく様子（目安）：記録なし</div></div>`;
+    if (pts.length < 2) return ""; // 記録が無いときは欄ごと出さない
     const t0 = pts[0].t, mins = pts.map((p) => (p.t - t0) / 60000), last = mins[mins.length - 1];
     const yMax = Math.max(5, Math.ceil(Math.max(...pts.map((p) => p.c)) / 5) * 5);
     const W = 300, H = 140, L = 30, R = 14, T = 16, B = 24;
@@ -258,7 +258,8 @@
         ${String(e.transcript ?? "").trim() ? `<div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>` : ""}
       </div>`).join("") + `
       <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。
-        冷えていく様子は、締めた後に一定の間隔で画面の中心の温度を読んだ<strong>目安</strong>です。</p>`
+${events.some((e) => coolingChart(e)) ? `
+        冷えていく様子は、締めた後に一定の間隔で画面の中心の温度を読んだ<strong>目安</strong>です。` : ""}</p>`
         : '<p><span class="tag check">締めの記録 要確認</span></p>',
     },
     {
