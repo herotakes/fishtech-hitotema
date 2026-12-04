@@ -196,6 +196,16 @@ python src/certify.py <記録ID> --undo     # 外す
 
 `docs/records/prepared/<記録ID>.json`（無ければ `live/`）を直し、latest.json が同じ記録ならそちらもそろえます。
 
+### 試し撮りの動画が無いとき
+
+```
+python src/make_test_video.py
+python src/run_step1.py output/test_video/Screen_Recording_20261201-063000.mp4
+python src/process_video.py output/test_video/Screen_Recording_20261201-063000.mp4 --vessel V001 --estimate
+```
+
+テスト動画は締めの間が約6秒しかないので、`--cooling` を付けても冷えていく様子の点は出ません（前後5秒ずつを除くため。要確認になるのが正しい動き）。13秒から先は温度のパネルが出ていない画像なので、温度は要確認になります（読めないときの確かめ）。
+
 ## デモのモードを切り替える（switch_mode.py）
 
 箱のQRの先（`docs/records/latest.json`）に、事前モード（`docs/records/prepared/`）かライブモード（`docs/records/live/`。コミットしない）の記録をコピーします。
@@ -211,6 +221,22 @@ python src/switch_mode.py prepared --push     # ライブで失敗したら、�
 - 上書き前の latest.json は `output/latest_backup/` に残ります
 - `--push` は latest.json とその記録の画像だけをコミットして push します。リモートの方が新しくて断られたら、`git pull` してからもう一度実行します（自動では pull しません）
 
+## 本番用の事前の記録を作る
+
+事前モードで見せる記録を、試し撮りの動画から作り直す手順です。冷えていく様子は今回のデモでは扱わないので、`--cooling` は付けません（`design/変更記録.md` 2026-12-04）。
+
+1. 試し撮りの動画を処理する。`--as-of` は撮影の翌朝5時ごろ、`--emissivity` と `--distance` は撮影のときの値にする。まず `--estimate`、次に `--dry-run` で確かめてから本番を実行する
+   ```
+   python src/run_step1.py <動画のパス>
+   python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-11T05:00 --emissivity 0.96 --distance 0.3 --estimate
+   python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-11T05:00 --emissivity 0.96 --distance 0.3 --dry-run
+   python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-11T05:00 --emissivity 0.96 --distance 0.3
+   ```
+   （日付と値は例。最後に表示される新しい記録IDを控える）
+2. 漁師と漁協の確認を付ける：`python src/certify.py <新しい記録ID>`
+3. `config/demo.json` の `prepared_record_id` を新しい記録IDに替える
+4. `python src/switch_mode.py prepared --push`。1分ほど待って、箱のQRで画面を確かめる（冷えていく様子の欄が出ないこと、上に「事前に処理したデータ」と出ること）
+
 ## QR を作る（make_qr.py）
 
 ```
@@ -218,13 +244,3 @@ python src/make_qr.py
 ```
 
 `output/qr/` に、箱のQR（`record.html?id=latest`）と船ごとのQR（`vessel.html?id=<船ID>`）を PNG で作ります。300dpi で印刷すると約5cm角です。QR には `?v=` を付けません（印刷し直さないため）。
-
-### 試し撮りの動画が無いとき
-
-```
-python src/make_test_video.py
-python src/run_step1.py output/test_video/Screen_Recording_20261201-063000.mp4
-python src/process_video.py output/test_video/Screen_Recording_20261201-063000.mp4 --vessel V001 --estimate
-```
-
-テスト動画は締めの間が約6秒しかないので、`--cooling` を付けても冷えていく様子の点は出ません（前後5秒ずつを除くため。要確認になるのが正しい動き）。13秒から先は温度のパネルが出ていない画像なので、温度は要確認になります（読めないときの確かめ）。
