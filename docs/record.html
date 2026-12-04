@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="3">
+<meta name="app-version" content="4">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=3">
+<link rel="stylesheet" href="common.css?v=4">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -23,6 +23,8 @@
   .viewer button[aria-pressed="true"] { background: var(--sea); color: #fff; }
   .intro { background: var(--card); border-left: 4px solid var(--warm); padding: 10px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 10px; }
   .intro .for { display: block; font-size: 11px; color: var(--sub); }
+  .intro .ai { display: block; margin-top: 6px; }
+  .intro .ai .tag { margin-left: 0; }
 
   .tabs { position: sticky; top: var(--header-h, 110px); z-index: 4; display: grid; grid-template-columns: repeat(5, 1fr);
     background: var(--bg); padding: 6px 0 0; border-bottom: 2px solid var(--sea); }
@@ -54,7 +56,7 @@
   .media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
   .thermal { width: 100%; aspect-ratio: 1 / 1; max-height: 260px; border-radius: 6px; background: #20242a; color: #aab;
     display: grid; place-items: center; font-size: 12px; overflow: hidden; }
-  .thermal img { width: 100%; height: 100%; object-fit: cover; }
+  .thermal img { width: 100%; height: 100%; object-fit: contain; }
   .chart { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px 4px; }
   .chart .cap { font-size: 12px; color: var(--sub); }
   .chart svg { width: 100%; height: auto; display: block; }
@@ -92,7 +94,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=3"></script>
+<script src="common.js?v=4"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -164,13 +166,32 @@
     return `${esc(methodName(e.fishing_method_cd) || "不明な漁CD " + e.fishing_method_cd)}<span class="tag auto">この魚のみ</span>`;
   };
 
+  // ---- 温度をどこで測ったか（仲卸向け）：Cen（画面中心の点）が主、R1 Avg（範囲の平均）が補助 ----
+  const tempSource = (e) => {
+    if (e.fish_surface_temp_c == null || !e.temp_source) return "";
+    const where = e.temp_source === "cen" ? "画面中心の点" : "範囲の平均";
+    const sub = e.temp_source === "cen" && e.r1_avg_temp_c != null ? `、範囲の平均 ${esc(e.r1_avg_temp_c)}℃` : "";
+    return `<span class="muted buyer-only">（${where}${sub}）</span>`;
+  };
+
+  // ---- 紹介文の印：AI が作った文か、漁師・漁協の確認が済んだか ----
+  const aiMark = () => {
+    if (rec.text_generated?.by !== "ai") return "";
+    const f = !!rec.confirmed_by_fisher, c = !!rec.certified_by_coop;
+    const [text, cls] = f && c ? ["AIが作成・漁師と漁協が確認済み", "measured"]
+      : f ? ["AIが作成・漁師が確認済み・漁協の確認前", "estimated"]
+      : c ? ["AIが作成・漁協が確認済み・漁師の確認前", "estimated"]
+      : ["AIが作成・漁師と漁協の確認前", "check"];
+    return `<span class="ai"><span class="tag ${cls}">${text}</span></span>`;
+  };
+
   // ---- 冷えていく様子（表面温度の折れ線）----
   const coolingChart = (e) => {
     const pts = (e.cooling || [])
       .map((p) => ({ t: new Date(p.time), c: p.surface_temp_c }))
       .filter((p) => !isNaN(p.t) && typeof p.c === "number")
       .sort((a, b) => a.t - b.t);
-    if (pts.length < 2) return `<div class="chart"><div class="cap">冷えていく様子：記録なし</div></div>`;
+    if (pts.length < 2) return `<div class="chart"><div class="cap">冷えていく様子（目安）：記録なし</div></div>`;
     const t0 = pts[0].t, mins = pts.map((p) => (p.t - t0) / 60000), last = mins[mins.length - 1];
     const yMax = Math.max(5, Math.ceil(Math.max(...pts.map((p) => p.c)) / 5) * 5);
     const W = 300, H = 140, L = 30, R = 14, T = 16, B = 24;
@@ -182,7 +203,7 @@
     const dots = pts.map((p, i) => `<circle cx="${x(mins[i])}" cy="${y(p.c)}" r="3" fill="#b5482b"/>`).join("");
     const first = pts[0], end = pts[pts.length - 1];
     return `<div class="chart">
-      <div class="cap">冷えていく様子：${Math.round(last)}分で ${esc(first.c)}℃ → <strong>${esc(end.c)}℃</strong><span class="tag measured">表面温度・測定</span></div>
+      <div class="cap">冷えていく様子（目安）：${Math.round(last)}分で ${esc(first.c)}℃ → <strong>${esc(end.c)}℃</strong><span class="tag measured">表面温度・測定</span></div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="締めてから${Math.round(last)}分で表面温度が${first.c}℃から${end.c}℃に下がった">
         ${grid}
         <polyline points="${line}" fill="none" stroke="#b5482b" stroke-width="2"/>${dots}
@@ -228,7 +249,7 @@
         <h3>${esc(brandOf(e.brand_cd).display_name || e.brand_name || "銘柄 要確認")}　${esc(e.action || "締め方 要確認")}
           <span class="time">${fmtTime(e.time)}</span></h3>
         <div>締めたときの魚体温度 <span class="temp">${e.fish_surface_temp_c != null ? esc(e.fish_surface_temp_c) + "℃" : "—"}</span>
-          <span class="tag measured">表面温度・測定</span></div>
+          <span class="tag measured">表面温度・測定</span>${tempSource(e)}</div>
         ${eventMethod(e) ? `<div>漁法：${eventMethod(e)}</div>` : ""}
         <div class="media">
           <div class="thermal">${e.thermal_frame ? `<img src="${esc(e.thermal_frame)}" alt="締めたときのサーモ画像" onerror="this.parentNode.textContent='サーモ画像（準備中）'">` : "サーモ画像なし"}</div>
@@ -236,7 +257,8 @@
         </div>
         ${String(e.transcript ?? "").trim() ? `<div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>` : ""}
       </div>`).join("") + `
-      <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。</p>`
+      <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。
+        冷えていく様子は、締めた後に一定の間隔で画面の中心の温度を読んだ<strong>目安</strong>です。</p>`
         : '<p><span class="tag check">締めの記録 要確認</span></p>',
     },
     {
@@ -336,7 +358,7 @@
     document.querySelectorAll("[data-viewer]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewer === v)));
     document.querySelectorAll(".buyer-only").forEach((el) => (el.hidden = v !== "buyer"));
     const text = v === "buyer" ? rec.text_for_buyers : rec.text_for_shops;
-    $("intro").innerHTML = `<span class="for">${v === "buyer" ? "仲卸のみなさんへ" : "お店のみなさんへ"}</span>${esc(text) || UNSET}`;
+    $("intro").innerHTML = `<span class="for">${v === "buyer" ? "仲卸のみなさんへ" : "お店のみなさんへ"}</span>${esc(text) || UNSET}${text ? aiMark() : ""}`;
   };
   document.querySelectorAll("[data-viewer]").forEach((b) => b.addEventListener("click", () => setViewer(b.dataset.viewer)));
   setViewer("buyer");

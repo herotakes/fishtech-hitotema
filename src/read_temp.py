@@ -1,161 +1,196 @@
-"""サーモカメラのアプリ（HIKMICRO Viewer）の画面に表示された温度の数字を、Claude API で読み取る。
+"""サーモカメラのアプリ（HIKMICRO Viewer）の画面の、左上の固定パネルの温度を Claude API で読み取る。
 
-- 読むのは、魚体を四角い範囲（R1 など）で囲んだときの平均温度 Avg
-- Avg が画面に出ていない画像は None（要確認）にする。推測で数字を作らせない
-- 同じ画像は二度 API に送らない（output/temp_cache.json に結果を残す）
-- APIキーは .env の ANTHROPIC_API_KEY に置く。キーが無いときや失敗したときも処理は止めず、None を返す
+設計（design/処理と画像の解析.md）:
+- パネルを切り抜いてから送る。読むのは全体の Max・Cen・Min と、範囲 R1 の Max・Min・Avg
+- 見えない値は null。推測で数字を作らせない
+- 画面に出す温度は Cen（中心の温度）を主に、R1 の Avg は補助（temp_source に "cen" / "avg" を残す）
+- 何コマか読んだときは中央値を使う
+- 点検は Python で行う（AI に判断させない）。おかしな値は要確認にして、処理は止めない
+- 同じ切り抜き画像は二度 API に送らない（output/temp_cache.json に結果を残す）
 """
 from __future__ import annotations
 
 import base64
 import hashlib
-import json
-import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
+from statistics import median
+
+from claude_client import MODEL, ClaudeJSON, load_dotenv  # noqa: F401（load_dotenv は extract.py が使う）
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_PATH = ROOT / "output" / "temp_cache.json"
-MODEL = "claude-opus-5-5"
-PROMPT_VERSION = "1"  # 指示を変えたら上げる（古いキャッシュを使わないため）
+PROMPT_VERSION = "2"  # 指示や切り抜き方を変えたら上げる（古いキャッシュを使わないため）
 
-NO_KEY_MESSAGE = "Claude API のキーがありません。.env に ANTHROPIC_API_KEY=... を書いてください。温度は要確認のまま続けます"
+# 左上のパネルの位置（画像の幅・高さに対する割合：x, y, 幅, 高さ）。samples/thermal の画面から決めた。
+# 本物の画面録画で位置が違うときは --panel-crop で変える（切り抜いた画像は output/<動画名>/crops/ で確かめられる）
+PANEL_CROP = (0.0, 0.0, 0.28, 0.34)
 
-PROMPT = """これはサーモカメラのアプリ（HIKMICRO Viewer）の画面です。魚の表面温度を記録するために使います。
+# 点検のしきい値
+R1_SPREAD_C = 10.0      # R1 の最高と最低の差がこれ以上 → 範囲に背景・手・道具が入っている可能性
+BODY_TEMP_C = 30.0      # これ以上 → 人の体温に近い（手が重なっている可能性）
+FRAME_SPREAD_C = 3.0    # 何コマか読んだときの中心温度の差がこれ以上 → 途中で手や道具が重なった可能性
+
+FIELDS = ["max_c", "cen_c", "min_c", "r1_max_c", "r1_min_c", "r1_avg_c"]
+
+PROMPT = """これはサーモカメラのアプリ（HIKMICRO Viewer）の画面の左上にある、温度の表示パネルを切り抜いた画像です。
 
 画面に表示されている文字だけを読んでください。
-1. 四角い範囲（R1、R2 などのラベルが付いた枠）の平均温度「Avg」の数字を avg_temp_c に入れる。範囲が複数あれば、魚体を囲んでいる範囲（ふつうは R1）の Avg を使い、region にそのラベルを入れる。
-2. Avg の数字が画面に表示されていなければ、avg_temp_c と region は null にする。最高・最低・中心・任意の点の温度から平均を計算したり、色から推測したりしないこと。
-3. seen_text には、画面に見えた温度の表示をそのまま書き写す（例：「R1 Max 26.5℃ / Min 1.1℃ / Avg 8.3℃」）。
-4. 単位は℃で、数字だけを avg_temp_c に入れる。"""
+- 上のまとまり（画面全体）：Max → max_c、Cen → cen_c、Min → min_c
+- 「R1」と書かれたまとまり（四角い範囲）：Max → r1_max_c、Min → r1_min_c、Avg → r1_avg_c
+- 単位は℃で、数字だけを入れる（マイナスも読む）
+- 文字が見えない・切れている・隠れている値は null にする。ほかの値から計算したり、色から推測したりしないこと
+- seen_text には、見えた文字をそのまま書き写す（例：「Max 26.5℃ / Cen 1.4℃ / Min 1.1℃ / R1 Max 26.5℃ / Min 1.1℃ / Avg 8.3℃」）"""
 
+_NUM = {"type": ["number", "null"]}
 SCHEMA = {
     "type": "object",
-    "properties": {
-        "avg_temp_c": {"type": ["number", "null"]},
-        "region": {"type": ["string", "null"]},
-        "seen_text": {"type": "string"},
-    },
-    "required": ["avg_temp_c", "region", "seen_text"],
+    "properties": {**{f: _NUM for f in FIELDS}, "seen_text": {"type": "string"}},
+    "required": [*FIELDS, "seen_text"],
     "additionalProperties": False,
 }
 
 
 @dataclass
-class TempReading:
-    avg_temp_c: float | None   # 魚体を囲んだ範囲の平均温度（読めなければ None）
-    region: str | None         # 読んだ範囲のラベル（R1 など）
-    seen_text: str             # 画面に見えた温度の表示（確認用）
-    status: str                # "ok" / "no_avg"（Avg が出ていない）/ "no_api_key" / "error"
+class PanelReading:
+    """1枚の画像のパネルの読み取り結果"""
+    max_c: float | None = None
+    cen_c: float | None = None
+    min_c: float | None = None
+    r1_max_c: float | None = None
+    r1_min_c: float | None = None
+    r1_avg_c: float | None = None
+    seen_text: str = ""
+    status: str = "ok"     # "ok" / "no_value"（数字が見えない）/ "no_api_key" / "error"
     message: str = ""
 
+    def to_dict(self) -> dict:
+        return {f: getattr(self, f) for f in [*FIELDS, "seen_text", "status"]}
 
-def load_dotenv(path: Path = ROOT / ".env") -> None:
-    """.env の KEY=VALUE を環境変数に入れる（すでにある値は上書きしない）"""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
+@dataclass
+class TempSummary:
+    """何コマか（1コマでもよい）の読み取りをまとめた結果"""
+    temp_c: float | None           # 画面に出す温度（Cen の中央値。無ければ R1 Avg の中央値）
+    temp_source: str | None        # "cen" / "avg" / None
+    r1_avg_c: float | None         # 補助：R1 Avg の中央値
+    best: int | None               # 代表のコマの番号（締めた時の画像に使う）
+    reasons: list[str] = field(default_factory=list)  # 要確認の理由
+
+
+# ---- 切り抜き ----
+
+def crop_panel(data: bytes, crop: tuple[float, float, float, float] | None = PANEL_CROP) -> bytes:
+    """左上のパネルを切り抜いて PNG にする。小さいときは文字が読みやすいように2倍にする。crop=None なら画像全体"""
+    from PIL import Image
+    with Image.open(BytesIO(data)) as img:
+        img = img.convert("RGB")
+        if crop:
+            w, h = img.size
+            x, y, cw, ch = crop
+            img = img.crop((int(w * x), int(h * y), int(w * (x + cw)), int(h * (y + ch))))
+        if img.width < 400:
+            img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
+        out = BytesIO()
+        img.save(out, "PNG")
+        return out.getvalue()
+
+
+def parse_crop(text: str | None) -> tuple[float, float, float, float] | None:
+    """--panel-crop の値を読む。例："0,0,0.28,0.34"。"none" なら切り抜かない"""
+    if text is None:
+        return PANEL_CROP
+    if text.strip().lower() == "none":
+        return None
+    parts = [float(p) for p in text.split(",")]
+    if len(parts) != 4 or not all(0 <= p <= 1 for p in parts):
+        raise SystemExit("--panel-crop は「x,y,幅,高さ」を 0〜1 の割合で書く（例：0,0,0.28,0.34）か none")
+    return tuple(parts)  # type: ignore[return-value]
+
+
+# ---- 読み取り ----
 
 class TempReader:
-    def __init__(self, use_cache: bool = True):
-        load_dotenv()
-        self.use_cache = use_cache
-        self.cache = self._load_cache() if use_cache else {}
-        self._client = None
-        self._no_key = False
+    def __init__(self, use_cache: bool = True, crop=PANEL_CROP):
+        self.api = ClaudeJSON(CACHE_PATH, use_cache)
+        self.crop = crop
 
-    # ---- キャッシュ ----
-    @staticmethod
-    def _load_cache() -> dict:
-        if CACHE_PATH.exists():
-            return json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-        return {}
+    @property
+    def calls(self) -> int:
+        return self.api.calls
 
-    def _save_cache(self) -> None:
-        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CACHE_PATH.write_text(json.dumps(self.cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    def _key(self, cropped: bytes) -> str:
+        return f"{PROMPT_VERSION}:{MODEL}:{hashlib.sha256(cropped).hexdigest()}"
 
-    # ---- 読み取り ----
-    def read(self, data: bytes, media_type: str) -> TempReading:
-        key = f"{PROMPT_VERSION}:{MODEL}:{hashlib.sha256(data).hexdigest()}"
-        if self.use_cache and key in self.cache:
-            return TempReading(**self.cache[key])
+    def key_for(self, data: bytes) -> str:
+        """この画像を読むときのキャッシュのキー（同じ切り抜きなら同じキー）"""
+        return self._key(crop_panel(data, self.crop))
 
-        reading = self._call_api(data, media_type)
-        if self.use_cache and reading.status in ("ok", "no_avg"):  # 失敗は残さない（次に取り直す）
-            self.cache[key] = reading.__dict__
-            self._save_cache()
-        return reading
+    def is_cached(self, data: bytes) -> bool:
+        return self.api.is_cached(self.key_for(data))
 
-    def _call_api(self, data: bytes, media_type: str) -> TempReading:
-        try:
-            import anthropic
-        except ImportError:
-            return TempReading(None, None, "", "error", "anthropic が入っていません（pip install -r requirements.txt）")
+    def read(self, data: bytes, save_crop: Path | None = None) -> PanelReading:
+        cropped = crop_panel(data, self.crop)
+        if save_crop:
+            save_crop.parent.mkdir(parents=True, exist_ok=True)
+            save_crop.write_bytes(cropped)
+        answer = self.api.ask(self._key(cropped), [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                         "data": base64.standard_b64encode(cropped).decode("utf-8")}},
+            {"type": "text", "text": PROMPT},
+        ], SCHEMA, effort="medium")
+        if answer.status != "ok":
+            return PanelReading(status=answer.status, message=answer.message)
+        values = {f: (float(answer.data[f]) if answer.data.get(f) is not None else None) for f in FIELDS}
+        has_value = values["cen_c"] is not None or values["r1_avg_c"] is not None
+        return PanelReading(**values, seen_text=answer.data.get("seen_text", ""),
+                            status="ok" if has_value else "no_value")
 
-        if self._no_key:  # 一度キーが無いと分かったら、残りの画像では API を呼ばない
-            return TempReading(None, None, "", "no_api_key", "")
-        if self._client is None:
-            try:
-                self._client = anthropic.Anthropic()
-            except Exception as e:  # キーが見つからないときなど
-                self._no_key = True
-                return TempReading(None, None, "", "no_api_key", f"{NO_KEY_MESSAGE}（{e}）")
 
-        try:
-            response = self._client.beta.messages.create(
-                model=MODEL,
-                max_tokens=16000,
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",  # 安全のための判定で断られたとき、別のモデルで続ける
-                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "image", "source": {
-                            "type": "base64", "media_type": media_type,
-                            "data": base64.standard_b64encode(data).decode("utf-8"),
-                        }},
-                        {"type": "text", "text": PROMPT},
-                    ],
-                }],
-            )
-        except anthropic.AuthenticationError:
-            return TempReading(None, None, "", "no_api_key", "APIキーが正しくありません（.env の ANTHROPIC_API_KEY）")
-        except anthropic.RateLimitError as e:
-            return TempReading(None, None, "", "error", f"API の利用回数の上限です。しばらく待ってから実行してください: {e.message}")
-        except anthropic.APIStatusError as e:
-            return TempReading(None, None, "", "error", f"API のエラー（{e.status_code}）: {e.message}")
-        except anthropic.APIConnectionError:
-            return TempReading(None, None, "", "error", "API に接続できません（ネットワークを確かめてください）")
-        except TypeError as e:
-            if "authentication" in str(e):  # APIキーが見つからないとき（SDK はリクエストの時点でこれを出す）
-                self._no_key = True
-                return TempReading(None, None, "", "no_api_key", NO_KEY_MESSAGE)
-            # 入っている SDK が古く、引数を受け付けないとき
-            return TempReading(None, None, "", "error", f"anthropic が古い可能性があります（pip install -U anthropic）: {e}")
+# ---- まとめと点検（Python で行う）----
 
-        if response.stop_reason == "refusal":
-            return TempReading(None, None, "", "error", "API が読み取りを断りました")
-        if response.stop_reason == "max_tokens":
-            return TempReading(None, None, "", "error", "API の返事が途中で切れました")
+def _fmt(v: float) -> str:
+    return f"{v:g}"
 
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        try:
-            out = json.loads(text)
-        except json.JSONDecodeError:
-            return TempReading(None, None, "", "error", f"API の返事を読めませんでした: {text[:100]}")
 
-        avg = out.get("avg_temp_c")
-        return TempReading(
-            avg_temp_c=float(avg) if avg is not None else None,
-            region=out.get("region"),
-            seen_text=out.get("seen_text", ""),
-            status="ok" if avg is not None else "no_avg",
-        )
+def summarize(readings: list[PanelReading]) -> TempSummary:
+    """何コマかの読み取りから、画面に出す温度を決め、要確認の理由を集める"""
+    n = len(readings)
+    cens = [(i, r.cen_c) for i, r in enumerate(readings) if r.cen_c is not None]
+    avgs = [(i, r.r1_avg_c) for i, r in enumerate(readings) if r.r1_avg_c is not None]
+    reasons: list[str] = []
+
+    if cens:
+        temp, source, pool = round(median(v for _, v in cens), 1), "cen", cens
+    elif avgs:
+        temp, source, pool = round(median(v for _, v in avgs), 1), "avg", avgs
+        reasons.append("中心の温度（Cen）が読めず、範囲R1の平均（Avg）で代わりにした")
+    else:
+        temp, source, pool = None, None, []
+        if any(r.status == "no_api_key" for r in readings):
+            reasons.append("APIキーが無く温度を読んでいない")
+        elif any(r.status == "error" for r in readings):
+            msg = next(r.message for r in readings if r.status == "error")
+            reasons.append(f"温度の読み取りに失敗した（{msg}）")
+        else:
+            reasons.append("画面に温度の数字（Cen・Avg）が見えない")
+    r1_avg = round(median(v for _, v in avgs), 1) if avgs else None
+    best = min(pool, key=lambda p: abs(p[1] - temp))[0] if pool else (n // 2 if n else None)
+
+    unread = sum(1 for r in readings if r.cen_c is None and r.r1_avg_c is None)
+    if pool and unread:
+        reasons.append(f"{n}コマ中{unread}コマで温度が読めなかった")
+    spread = [r for r in readings if r.r1_max_c is not None and r.r1_min_c is not None
+              and r.r1_max_c - r.r1_min_c >= R1_SPREAD_C]
+    if spread:
+        d = max(r.r1_max_c - r.r1_min_c for r in spread)
+        where = f"{n}コマ中{len(spread)}コマで" if n > 1 else ""
+        reasons.append(f"{where}範囲R1の最高と最低の差が{_fmt(round(d, 1))}℃ある（範囲に背景が入っているか、手や道具が重なっている可能性）")
+    if temp is not None and temp >= BODY_TEMP_C:
+        reasons.append(f"温度が{_fmt(temp)}℃で人の体温に近い（手や道具が重なっている可能性）")
+    if len(cens) >= 2:
+        d = max(v for _, v in cens) - min(v for _, v in cens)
+        if d >= FRAME_SPREAD_C:
+            reasons.append(f"コマごとの中心の温度の差が{_fmt(round(d, 1))}℃ある（途中で手や道具が重なった可能性）")
+    return TempSummary(temp, source, r1_avg, best, reasons)

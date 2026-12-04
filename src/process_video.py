@@ -1,0 +1,265 @@
+"""処理の流れ 4〜8：作業1の出力（output/<動画名>/events.json とコマ）から、画面が読む記録のJSONを1本作る。
+
+使い方（先に python src/run_step1.py <動画> を実行しておく）:
+    python src/process_video.py <動画> --vessel V001 --estimate        # API を呼ぶ回数だけ見る
+    python src/process_video.py <動画> --vessel V001 --as-of 2026-12-02T05:00
+    python src/process_video.py <動画> --vessel V001 --latest           # latest.json（箱のQRの先）にもコピーする
+    python src/process_video.py <動画> --vessel V001 --dry-run          # 書き出さずに結果だけ見る（API は呼ぶ）
+<動画> の代わりに output/<動画名> を渡してもよい。
+
+流れ:
+    4. 締めの発話の前後のコマから、左上のパネルの温度を読む（Cen が主、R1 Avg が補助。中央値）
+       締めの後、次の締めか「終わり」まで一定の間隔で Cen を読み、冷えていく様子（cooling）にする
+    5. 発話から銘柄・本数を取り出す（Claude API。銘柄マスタの候補から選ばせる）。漁法は船台帳から
+    6. 仲卸・お店向けの紹介文を作る（Claude API。記録の事実だけから。AI が作った印を残す）
+    7. 記録のJSONに書き出す（docs/records/prepared/<記録ID>.json、締めた時の画像は docs/frames/）
+    8. 録画の開始時刻＋動画内の秒数で実際の時刻にする（開始時刻は --start で上書きできる）
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ai_text import CACHE_PATH as AI_CACHE, extract_brands, write_intro  # noqa: E402
+from build_record import (find_vessel, fishing_method_for, frame_jpg, iso, load_masters, method_name,  # noqa: E402
+                          next_record_id, print_check_url, print_notes, record_shell, write_record)
+from claude_client import ClaudeJSON  # noqa: E402
+from extract import out_dir_for  # noqa: E402
+from image_sources.base import JST  # noqa: E402
+from read_temp import PanelReading, TempReader, parse_crop, summarize  # noqa: E402
+
+
+def parse_time(text: str) -> datetime:
+    t = datetime.fromisoformat(text)
+    return t if t.tzinfo else t.replace(tzinfo=JST)
+
+
+def load_step1(arg: str) -> tuple[Path, dict, dict]:
+    p = Path(arg)
+    out = p if p.is_dir() else out_dir_for(p)
+    ev_path, vid_path = out / "events.json", out / "video.json"
+    if not ev_path.exists() or not vid_path.exists():
+        raise SystemExit(f"{out} に events.json・video.json がありません（先に python src/run_step1.py <動画> を実行）")
+    return out, json.loads(ev_path.read_text(encoding="utf-8")), json.loads(vid_path.read_text(encoding="utf-8"))
+
+
+def nearest(frames: list[dict], t: float, within: float) -> dict | None:
+    f = min(frames, key=lambda f: abs(f["time_s"] - t), default=None)
+    return f if f and abs(f["time_s"] - t) <= within else None
+
+
+def plan_frames(kills: list[dict], frames: list[dict], end_s: float, duration: float,
+                kill_window: float, interval: float) -> list[dict]:
+    """締めごとに、温度を読むコマを決める"""
+    plans = []
+    for i, k in enumerate(kills):
+        t = k["time_s"]
+        kill_frames = [f for f in frames if abs(f["time_s"] - t) <= kill_window] or \
+                      [f for f in [nearest(frames, t, 5.0)] if f]
+        nxt = kills[i + 1]["time_s"] if i + 1 < len(kills) else (end_s if end_s > t else duration)
+        cooling, j = [], 1
+        while t + j * interval < nxt:
+            f = nearest(frames, t + j * interval, max(1.0, interval / 2))
+            if f and f["time_s"] > t + kill_window and f not in cooling:
+                cooling.append(f)
+            j += 1
+        plans.append({"kill": k, "kill_frames": kill_frames, "cooling_frames": cooling, "until_s": nxt})
+    return plans
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="作業1の出力から記録のJSONを作る（処理の流れ 4〜8）")
+    ap.add_argument("video", help="動画のパス、または output/<動画名>")
+    ap.add_argument("--vessel", required=True, help="船ID（例：V001）")
+    ap.add_argument("--start", help="録画の開始時刻を上書きする（例：2026-12-01T06:30:00）")
+    ap.add_argument("--as-of", help="鮮度時計の基準の時刻（例：2026-12-02T05:00）。既定は「終わり」の時刻")
+    ap.add_argument("--record-id", help="記録ID（既定：R<日付>-<船ID>-<連番>）")
+    ap.add_argument("--mode", choices=["prepared", "live"], default="prepared", help="data_mode（既定 prepared）")
+    ap.add_argument("--latest", action="store_true", help="latest.json にもコピーする")
+    ap.add_argument("--dry-run", action="store_true", help="書き出さずに結果を表示する（API は呼ぶ）")
+    ap.add_argument("--estimate", action="store_true", help="API を呼ぶ回数を表示して終わる")
+    ap.add_argument("--no-cache", action="store_true", help="API の結果のキャッシュを使わない")
+    ap.add_argument("--kill-window", type=float, default=2.0, help="締めの発話の前後何秒のコマの温度を読むか（既定 2）")
+    ap.add_argument("--cooling-interval", type=float, default=60.0, help="冷えていく様子を読む間隔（秒。既定 60）")
+    ap.add_argument("--panel-crop", help="温度のパネルの位置（x,y,幅,高さ の割合。既定 0,0,0.28,0.34。none で切り抜かない）")
+    ap.add_argument("--emissivity", type=float, help="サーモの放射率の設定値（例：0.96）")
+    ap.add_argument("--distance", type=float, help="サーモの距離の設定値（m。例：0.3）")
+    args = ap.parse_args()
+
+    masters = load_masters()
+    vessel = find_vessel(masters, args.vessel)
+    out, ev, vid = load_step1(args.video)
+    frames = vid.get("frames", [])
+    kills = sorted((e for e in ev["events"] if e["type"] == "kill"), key=lambda e: e["time_s"])
+    duration = vid.get("duration_s") or ev.get("duration_s") or 0.0
+    notes: list[str] = []
+
+    # 8. 時刻：録画の開始時刻＋動画内の秒数
+    if args.start:
+        start, start_source = parse_time(args.start), "option"
+    elif ev.get("recording_start"):
+        start, start_source = parse_time(ev["recording_start"]), ev.get("recording_start_source")
+    else:
+        raise SystemExit("録画の開始時刻が分かりません（--start 2026-12-01T06:30:00 のように渡す）")
+    if start_source == "file_time":
+        notes.append("録画の開始時刻をファイルの更新時刻から推定したため要確認（--start で直せる）")
+    real = lambda s: start + timedelta(seconds=s)  # noqa: E731
+
+    # 4. 温度を読むコマを決め、API の回数を出す
+    plans = plan_frames(kills, frames, ev["end_s"], duration, args.kill_window, args.cooling_interval)
+    reader = TempReader(use_cache=not args.no_cache, crop=parse_crop(args.panel_crop))
+    files = sorted({f["file"] for p in plans for f in p["kill_frames"] + p["cooling_frames"]})
+    data = {f: (out / f).read_bytes() for f in files if (out / f).exists()}
+    todo = len({reader.key_for(d) for d in data.values() if not reader.is_cached(d)})
+    print(f"締め {len(kills)} 回。温度を読むコマ {len(files)} 枚"
+          f"（締めた時 {sum(len(p['kill_frames']) for p in plans)}・冷えていく様子 {sum(len(p['cooling_frames']) for p in plans)}）")
+    print(f"API を呼ぶ回数（見込み）：温度 {todo} 回（同じ画像・キャッシュを除く）＋ 銘柄・本数 1 回 ＋ 紹介文 1 回"
+          "（銘柄・紹介文も同じ内容ならキャッシュを使う）")
+    if args.estimate:
+        return
+
+    print("\n4. 温度を読む")
+    readings: dict[str, PanelReading] = {}
+    for f in files:
+        if f not in data:
+            readings[f] = PanelReading(status="error", message="コマのファイルが無い")
+            continue
+        r = readings[f] = reader.read(data[f], save_crop=out / "crops" / Path(f).with_suffix(".png").name)
+        shown = f"Cen {r.cen_c} / R1 Max {r.r1_max_c} Min {r.r1_min_c} Avg {r.r1_avg_c}" if r.status in ("ok", "no_value") \
+            else f"読めず（{r.status}）"
+        print(f"    {f}  {shown}")
+        if r.message:
+            print(f"      → {r.message}")
+
+    # 5. 銘柄・本数
+    print("5. 銘柄・本数を取り出す")
+    ai = ClaudeJSON(AI_CACHE, use_cache=not args.no_cache)
+    brand_results = extract_brands(
+        ai, [{"id": k["id"], "utterance_text": k.get("utterance_text") or k["segment_text"],
+              "segment_text": k["segment_text"]} for k in kills],
+        [s["text"] for s in ev.get("other_segments", [])], masters["brands"])
+
+    # 組み立て
+    record_id = args.record_id or next_record_id(vessel["vessel_id"], real(kills[0]["time_s"] if kills else 0))
+    events, frames_out = [], {}
+    for p in plans:
+        k = p["kill"]
+        kt = real(k["time_s"])
+        br = brand_results.get(k["id"])
+        label = f"{kt:%H:%M:%S}の{k['kind']}（{(br.brand_name if br else None) or '銘柄不明'}）"
+
+        kill_readings = [readings[f["file"]] for f in p["kill_frames"]]
+        s = summarize(kill_readings)
+        if not kill_readings:
+            s.reasons = ["前後のコマが無く温度を読んでいない"]
+        for reason in s.reasons:
+            notes.append(f"{label}の締めた時の温度：{reason}ため要確認")
+
+        thermal_frame = None
+        if s.best is not None and p["kill_frames"]:
+            f = p["kill_frames"][s.best]
+            try:
+                rel = f"frames/{record_id}_{real(f['time_s']):%H%M%S}.jpg"
+                if rel in frames_out:
+                    rel = rel.replace(".jpg", f"_{k['id']}.jpg")
+                frames_out[rel] = frame_jpg(data[f["file"]])
+                thermal_frame = rel
+            except Exception as e:
+                notes.append(f"{label}：締めた時の画像を保存できないため要確認（{e}）")
+
+        cooling = [{"time": iso(kt), "surface_temp_c": s.temp_c, "temp_source": s.temp_source}] if s.temp_c is not None else []
+        unread, flagged = 0, []
+        for f in p["cooling_frames"]:
+            c = summarize([readings[f["file"]]])
+            minutes = round((f["time_s"] - k["time_s"]) / 60, 1)
+            if c.temp_c is None:
+                unread += 1
+                continue
+            cooling.append({"time": iso(real(f["time_s"])), "surface_temp_c": c.temp_c, "temp_source": c.temp_source})
+            flagged += [f"{minutes:g}分後：{reason}" for reason in c.reasons]
+        if p["cooling_frames"] and unread:
+            notes.append(f"{label}の冷えていく様子：{len(p['cooling_frames'])}点中{unread}点で温度が読めないため要確認")
+        for item in flagged[:3]:
+            notes.append(f"{label}の冷えていく様子（{item}）ため要確認")
+        if len(flagged) > 3:
+            notes.append(f"{label}の冷えていく様子：ほかに{len(flagged) - 3}点で温度の点検に引っかかったため要確認")
+        if len(cooling) < 2:
+            notes.append(f"{label}の冷えていく様子：点が足りないため要確認（次の締めまで {p['until_s'] - k['time_s']:.0f} 秒、"
+                         f"読む間隔 {args.cooling_interval:g} 秒）")
+
+        if br:
+            for reason in br.reasons:
+                notes.append(f"{label}の{reason}ため要確認")
+
+        events.append({
+            "time": iso(kt),
+            "action": k["kind"],
+            "brand_cd": br.brand_cd if br else None,
+            "brand_name": br.brand_name if br else None,
+            "count": br.count if br else None,
+            "fish_surface_temp_c": s.temp_c,
+            "temp_source": s.temp_source,       # "cen"（中心の温度）/ "avg"（範囲R1の平均）
+            "r1_avg_temp_c": s.r1_avg_c,        # 補助：範囲R1の平均（中央値）
+            "transcript": k.get("utterance_text") or k["segment_text"],
+            "thermal_frame": thermal_frame,     # 保存できたときだけ
+            "cooling": cooling,
+            "video_time_s": k["time_s"],
+            "brand_heard": br.heard if br else None,
+            "temp_readings": [{"use": use, "video_time_s": f["time_s"], "frame": f["file"], **readings[f["file"]].to_dict()}
+                              for use, fs in (("kill", p["kill_frames"]), ("cooling", p["cooling_frames"])) for f in fs],
+        })
+
+    for n in ev.get("review_notes", []):
+        notes.append(f"声：{n}")
+    settings = {"emissivity": args.emissivity, "distance_m": args.distance}
+    if args.emissivity is None or args.distance is None:
+        notes.append("放射率・距離の設定値が記録されていないため要確認（--emissivity・--distance で渡す）")
+
+    # 6. 紹介文
+    print("6. 紹介文を作る")
+    method_cd, _ = fishing_method_for(vessel)
+    facts = {
+        "船名": vessel.get("vessel_name"), "漁港": vessel.get("port"), "漁法": method_name(masters, method_cd),
+        "締め": [{
+            "銘柄": e["brand_name"], "本数": e["count"], "締め方": e["action"],
+            "締めた時刻": f"{parse_time(e['time']).hour}:{parse_time(e['time']).minute:02d}",
+            "締めたときの表面温度_℃": e["fish_surface_temp_c"],
+            "冷やした後": ({"締めてから_分": round((parse_time(e["cooling"][-1]["time"]) - parse_time(e["time"])).total_seconds() / 60),
+                         "表面温度_℃": e["cooling"][-1]["surface_temp_c"]} if len(e["cooling"]) >= 2 else None),
+        } for e in events],
+    }
+    intro = write_intro(ai, facts) if events else None
+    if intro:
+        notes += [f"{r}ため要確認" for r in intro.reasons]
+
+    # 7. 書き出し
+    trip_start, trip_end = real(ev["start_s"]), real(ev["end_s"])
+    as_of = parse_time(args.as_of) if args.as_of else trip_end
+    record = record_shell(record_id=record_id, vessel=vessel, events=events, trip_start=trip_start, trip_end=trip_end,
+                          as_of=as_of, notes=notes, data_mode=args.mode, thermal_settings=settings, intro=intro)
+
+    print("\n結果:")
+    for e in events:
+        temp = f"{e['fish_surface_temp_c']}℃（{e['temp_source']}）" if e["fish_surface_temp_c"] is not None else "温度 要確認"
+        print(f"  {e['time'][11:19]}  {e['action']}  {e['brand_name'] or '銘柄 要確認'}  "
+              f"{str(e['count']) + '本' if e['count'] else '本数 要確認'}  {temp}  冷えていく様子 {len(e['cooling'])}点")
+    print(f"API を呼んだ回数：温度 {reader.calls} 回、銘柄・紹介文 {ai.calls} 回")
+
+    if args.dry_run:
+        print(json.dumps(record, ensure_ascii=False, indent=2))
+        print_notes(record["review_notes"])
+        print("（--dry-run のため書き出していません）")
+        return
+    write_record(record, frames_out, args.latest)
+    print_notes(record["review_notes"])
+    print_check_url(record_id)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    main()

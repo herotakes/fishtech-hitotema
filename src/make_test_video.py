@@ -1,7 +1,7 @@
 """動作確認用の短い動画を作る（試し撮りの動画が無いとき用。Windows のみ）。
 
 Windows の日本語の読み上げ音声（Microsoft Haruka）で締めの発話を作り、
-samples/thermal/ のサーモ画像を背景にして MP4 にする。発話の秒数が決まっているので、
+samples/thermal/ のサーモ画像を背景にして MP4 にする（13秒から2枚目の画像に替える）。発話の秒数が決まっているので、
 events.json の秒数が合っているかを確かめられる。
 
 使い方:
@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "output" / "test_video"
 # ファイル名の日時が録画開始の時刻になる（Android の画面録画のファイル名に似せる）
 VIDEO = OUT / "Screen_Recording_20261201-063000.mp4"
+
+# 2枚目のサンプル画像に替える秒数（「血抜き」の少し前）
+SWITCH_AT = 13
 
 # (発話の前の無音の秒数, 発話)。発話の始まりはおよそ 2, 8, 14, 20, 26 秒
 SCRIPT = [
@@ -63,16 +66,23 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     wav = OUT / "speech.wav"
     make_speech(wav)
-    image = next((ROOT / "samples" / "thermal").glob("*/*.png"), None)
+    images = sorted((ROOT / "samples" / "thermal").glob("*/*.png"))
     ffmpeg = find_tool("ffmpeg")
-    if image:  # サーモ画像を背景にする
-        video_in = ["-loop", "1", "-framerate", "25", "-i", str(image)]
+    # 秒数が分かるように、画面の下の中央に動画内の時刻を出す（左上の温度のパネルに重ならないように）
+    stamp = (r"drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='%{pts\:hms}'"
+             ":x=(w-tw)/2:y=h-th-8:fontsize=36:fontcolor=white:box=1:boxcolor=black")
+    if len(images) >= 2:  # 1枚目を背景にし、SWITCH_AT 秒から2枚目に替える（締めごとに温度の表示が変わるように）
+        inputs = ["-loop", "1", "-framerate", "25", "-i", str(images[0]),
+                  "-loop", "1", "-framerate", "25", "-i", str(images[1]), "-i", str(wav)]
+        vf = f"[0][1]overlay=enable='gte(t,{SWITCH_AT})',scale=720:-2,{stamp}[v]"
+        audio = "2:a"
+    elif images:
+        inputs = ["-loop", "1", "-framerate", "25", "-i", str(images[0]), "-i", str(wav)]
+        vf, audio = f"[0]scale=720:-2,{stamp}[v]", "1:a"
     else:  # 画像が無ければテスト用の模様
-        video_in = ["-f", "lavfi", "-i", "testsrc=size=720x1280:rate=25"]
-    run([ffmpeg, "-y", "-v", "error", *video_in, "-i", str(wav),
-         # 秒数が分かるように、画面に動画内の時刻を出す
-         "-vf", "scale=720:-2,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='%{pts\\:hms}'"
-                ":x=20:y=20:fontsize=48:fontcolor=white:box=1:boxcolor=black",
+        inputs = ["-f", "lavfi", "-i", "testsrc=size=720x1280:rate=25", "-i", str(wav)]
+        vf, audio = f"[0]{stamp}[v]", "1:a"
+    run([ffmpeg, "-y", "-v", "error", *inputs, "-filter_complex", vf, "-map", "[v]", "-map", audio,
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(VIDEO)])
     print(f"書き出し: {VIDEO}")
     print(f"次に: python src/run_step1.py {VIDEO.relative_to(ROOT)}")

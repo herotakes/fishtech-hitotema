@@ -91,6 +91,10 @@
 - `freshness.as_of` 鮮度時計の基準の時刻。あれば「最初に締めた時刻から as_of まで」を出し、時計を止めて「○時点」と付ける（事前モード用。本番の日に経過時間が何日にもならないように）。無ければ今の時刻で計算して進める（ライブモード）
   - 処理を動かすときに `--as-of` で渡す。デモでは「翌朝5時に豊洲で仲卸が箱を開けた」想定の時刻にする
 - `text_for_buyers` 仲卸向け、`text_for_shops` お店向けの紹介文（画面の「仲卸／お店」で切り替える）。`text_for_consumers` は将来の構想用
+- `text_generated` AI が作った紹介文の印。画面に「AIが作成・漁師と漁協の確認前／確認済み」と出す
+- `events[].fish_surface_temp_c` 締めたときの表面温度、`temp_source`（`"cen"` / `"avg"`）、`r1_avg_temp_c` 補助の R1 Avg
+- `thermal_settings` 放射率・距離の設定値 `{"emissivity", "distance_m"}`
+- `review_notes` 要確認の理由（人が確かめる）。`events[].temp_readings`・`source_images` は読み取りの元（人が確かめるため）
 
 ### 画面が読むデータ（GitHub Pages は docs/ しか公開しない）
 - `data/` が元データ。`python src/build_site_data.py` で `docs/data/` に書き出す（`vessels.json`、`fishing_methods.json`、銘柄マスタから画面用の列だけ取り出した `brands.json`）
@@ -117,8 +121,22 @@
 - `src/extract.py`：ffmpeg で音声（16kHz・モノラルの wav）とコマ（1秒ごとの jpg）を取り出す。コマのファイル名はそのコマの実際の秒数（`frames/t0009.00.jpg`）。録画の開始時刻（ファイル名の日時 → 動画の撮影情報 → 更新時刻−長さ）も `video.json` に残す
 - `src/transcribe.py`：faster-whisper（既定 small、足りなければ `--model medium`）で日本語の文字起こし。単語ごとの秒数も残す（Whisper が続けて話した言葉を1つの発話にまとめるため）
 - `src/detect_events.py`：文字をひらがなの読み（pykakasi）にそろえて「記録開始」「神経締め」「血抜き」「活け締め」「終わり」を探し、`events.json` に書く。似ているだけの言葉・見つからない項目は要確認として残す
-- 次の作業（温度の読み取り）は `events.json` の `type: "kill"` ごとの `frames` を読む
 - 試し撮りが無いときは `python src/make_test_video.py` で読み上げ音声の入ったテスト動画を作る
+
+### 動画からの処理 4〜8（src/process_video.py）
+`python src/process_video.py <動画> --vessel V001 --estimate` で API を呼ぶ回数を見てから、`--estimate` を外して実行する。使い方は README を参照。
+- 温度（`src/read_temp.py`）：左上のパネルを切り抜いて（`--panel-crop`）、全体の Max・Cen・Min と R1 の Max・Min・Avg を構造化出力で読む。見えない値は null
+  - 締めの発話の前後のコマ（`--kill-window`、既定2秒）の **Cen の中央値**を `fish_surface_temp_c` にする（`temp_source: "cen"`）。Cen が読めなければ R1 Avg（`"avg"`）。補助として `r1_avg_temp_c` も書く
+  - 点検は Python：R1 の最高と最低の差が10℃以上、30℃以上（人の体温に近い）、コマごとの差が3℃以上、読めない → 要確認（手や道具が重なっている可能性など）
+  - 冷えていく様子：締めの後、次の締めか「終わり」まで `--cooling-interval`（既定60秒）ごとのコマの Cen。画面では「目安」と出す
+- 銘柄・本数（`src/ai_text.py`）：締めの発話と `other_segments` から。銘柄マスタの候補から選ばせ、マスタに無い・決めきれない・発話に数が無いものは要確認
+- 紹介文（`src/ai_text.py`）：記録の事実だけを渡す。記録に無い数字は要確認。`text_generated`（`{"by": "ai", "model", "generated_at", "reviewed"}`）に印を残す
+- 時刻：`recording_start`（`--start` で上書き）＋動画内の秒数
+- API の呼び出しは `src/claude_client.py` にまとめ、結果を `output/temp_cache.json`・`output/ai_cache.json` に残す（同じものは二度送らない）
+- 画像からの処理（process_images.py）と共通の部分（記録の外枠・記録ID・画像の保存・書き出し）は `src/build_record.py`
+
+### 確認を付ける（src/certify.py）
+`python src/certify.py <記録ID>` で `confirmed_by_fisher` と `certified_by_coop` を true にする（`--fisher`／`--coop` で片方だけ、`--undo` で外す）。両方そろうと `text_generated.reviewed` も true になる。latest.json が同じ記録ならそろえて直す
 
 ### サーモ画像からの処理（src/process_images.py）
 動画の前段として、スマホで撮ったサーモ画像（アプリの画面のスクリーンショット）から締データを作る。
@@ -133,8 +151,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 - **画像の置き方**：`samples/thermal/<魚ごとのフォルダ>/` に置く。時刻順で最初の1枚が締めた時、残りが冷えていく様子（`cooling`）
   - フォルダ名を `ブリ_神経締め_3`（銘柄_締め方_本数）にすると、銘柄・締め方・本数を読む（試験用。声と組み合わせるまでの仮の入れ方）。読めなければ要確認
 - **撮影時刻**：画像の撮影情報（EXIF）→ ファイル名（`…20261201…_061432` のような日付と時刻）→ ファイルの更新時刻 の順
-- **温度**：Claude API（`src/read_temp.py`、モデル `claude-opus-5-5`）で画面の数字を読む。画面に出ていない値は推測せず要確認にする
-  - **今の `read_temp.py` は R1 の Avg だけを読んでいる。設計（Cen が主、Avg が補助）に合わせて直す必要がある**
+- **温度**：動画からの処理と同じ読み取り（`src/read_temp.py`。Cen が主、R1 Avg が補助）。画面に出ていない値は推測せず要確認にする
   - APIキーは `.env` の `ANTHROPIC_API_KEY`。キーが無くても処理は止めず、温度を要確認にして書き出す
   - 同じ画像は二度 API に送らない（結果を `output/temp_cache.json` に残す。`output/` はコミットしない）
 - **出力**：`docs/records/prepared/<記録ID>.json`（記録ID は `R<日付>-<船ID>-<連番>`）と、締めた時の画像 `docs/frames/<記録ID>_<時刻>.png`
@@ -166,10 +183,11 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 - 一番上に常に表示：銘柄、船名と漁師名（主役は漁師）、鮮度時計（推定）、漁協のお墨付き印
 - 鮮度の呼び名は「鮮度時計（推定）」に統一する（上部と魚タブで同じ値を出す）
 - 見る人の切り替え：「仲卸／お店」。上の紹介文も切り替える（消費者向けは将来の構想として簡単な表示にとどめる）
+- AI が作った紹介文には、下に「AIが作成・漁師と漁協の確認前」の印を出す。certify.py の後は「確認済み」に変わる
 - 情報の分類をタブにし、切り替えて見る（タブはアイコン＋短い名前。注意書きは関係するタブの中に出す）
   1. 船・漁師：船名、漁師名、漁港、漁師のひと言、漁協のお墨付き
   2. 漁：記録開始・終了の時刻、漁法、大まかな海域（詳しい漁場は出さない）
-  3. 締め・処理（ひと手間）：締め方、締めた時刻、締めたときの魚体温度（サーモ画像）、冷えていく様子
+  3. 締め・処理（ひと手間）：締め方、締めた時刻、締めたときの魚体温度（サーモ画像。仲卸には画面中心の点か範囲の平均かも出す）、冷えていく様子（目安）
   4. 魚そのもの：銘柄、本数、旬（銘柄マスタの水揚げの多い月）、鮮度の推定
   5. 評価・声：「あんやと」と「この船を指名したい」のボタン（デモでは押すと「漁協に届きました」と出るだけ）
 - スマホで見やすいこと。日本語

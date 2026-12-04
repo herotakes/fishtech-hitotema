@@ -130,4 +130,75 @@ python src/run_step1.py output/test_video/Screen_Recording_20261201-063000.mp4
 
 - `frames[].file` は `output/<動画名>/` からの相対パス
 - 同じ締めを数秒のうちに言い直したときは1つにまとめ、`repeated` に回数を入れます
-- 銘柄・本数の読み取り（処理の流れ 5）は、`utterance_text` と `other_segments` を AI に渡す想定です
+- 銘柄・本数の読み取り（処理の流れ 5）は、`utterance_text` と `other_segments` を AI に渡します
+
+## 動画から記録を作る（処理の流れ 4〜8）
+
+作業1の出力（`output/<動画名>/events.json` とコマ）から、画面が読む記録のJSONを1本作ります。
+温度・銘柄・紹介文に Claude API を使います（`.env` に `ANTHROPIC_API_KEY`）。**先に `--estimate` で API を呼ぶ回数を見てから実行してください。**
+
+```
+# 1. 声と締めの時刻を取り出す（作業1）
+python src/run_step1.py <動画のパス>
+
+# 2. API を呼ぶ回数を見る（ここでは API を呼ばない）
+python src/process_video.py <動画のパス> --vessel V001 --estimate
+
+# 3. 書き出さずに結果を見る（API は呼ぶ。結果はキャッシュに残るので、4. では同じ分を呼ばない）
+python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-02T05:00 --emissivity 0.96 --distance 0.3 --dry-run
+
+# 4. 書き出す（docs/records/prepared/<記録ID>.json と docs/frames/）。箱のQRの先にも出すなら --latest
+python src/process_video.py <動画のパス> --vessel V001 --as-of 2026-12-02T05:00 --emissivity 0.96 --distance 0.3
+
+# 5. 要確認（review_notes）を人が確かめたら、漁師の確認と漁協のお墨付きを付ける
+python src/certify.py <記録ID>
+```
+
+| オプション | 中身 |
+|---|---|
+| `--vessel` | 船ID（必須）。漁法は船台帳から決める（漁師の声からは取らない） |
+| `--as-of` | 鮮度時計の基準の時刻。デモでは「翌朝5時に豊洲で仲卸が箱を開けた」想定。既定は「終わり」の時刻 |
+| `--start` | 録画の開始時刻を上書きする（既定はファイル名の日時など。events.json の `recording_start`） |
+| `--emissivity` `--distance` | サーモの放射率・距離の設定値。無ければ要確認 |
+| `--cooling-interval` | 冷えていく様子を読む間隔（秒。既定 60） |
+| `--kill-window` | 締めの発話の前後何秒のコマの温度を読むか（既定 2。中央値を使う） |
+| `--panel-crop` | 左上の温度のパネルの位置（x,y,幅,高さ の割合。既定 `0,0,0.28,0.34`）。切り抜いた画像は `output/<動画名>/crops/` で確かめる |
+| `--estimate` / `--dry-run` / `--latest` / `--record-id` | process_images.py と同じ |
+| `--mode live` | ライブモードのデータにする（既定 prepared） |
+| `--no-cache` | キャッシュを使わずに API を呼び直す |
+
+### 何をしているか
+- **温度**（`src/read_temp.py`）：左上のパネルを切り抜いて、全体の Max・Cen・Min と R1 の Max・Min・Avg を読む。見えない値は null
+  - 画面に出す温度は **Cen（中心の温度）が主**、R1 の Avg は補助（`temp_source` に `"cen"` / `"avg"`、`r1_avg_temp_c` に補助の値）
+  - 締めの発話の前後のコマを数枚読み、**中央値**を使う
+  - 点検（Python）：R1 の最高と最低の差が10℃以上、30℃以上（人の体温に近い）、コマごとの差が3℃以上、値が読めない → 要確認（範囲に背景や手・道具が重なっている可能性）
+  - 冷えていく様子は、締めた後、次の締めか「終わり」まで一定の間隔のコマの Cen（画面では「目安」と出す）
+- **銘柄・本数**（`src/ai_text.py`）：締めの発話と、そのほかの発話から取り出す。銘柄マスタの候補の中からだけ選ばせ、決めきれないものは null で要確認
+- **紹介文**（`src/ai_text.py`）：記録の事実だけを渡して作る。記録に無い数字があれば要確認。`text_generated` に AI が作った印を残し、画面に「AIが作成・漁師と漁協の確認前」と出す（certify.py の後は「確認済み」）
+- **時刻**：録画の開始時刻＋動画内の秒数
+- 同じ画像・同じ問い合わせは二度 API に送らない（`output/temp_cache.json`、`output/ai_cache.json`）
+
+### API を呼ぶ回数の目安
+- 温度：締め1回につき約4回（前後2秒のコマ）＋ 冷えていく様子の点の数。同じ画像はキャッシュを使う
+- 銘柄・本数 1回、紹介文 1回
+- 例：締め10回・1回あたり5分冷やす様子（60秒ごと）なら、温度は約90回
+
+### 確認を付ける（certify.py）
+
+```
+python src/certify.py <記録ID>            # 漁師の確認と漁協のお墨付きを両方付ける
+python src/certify.py <記録ID> --fisher   # 漁師の確認だけ（--coop で漁協だけ）
+python src/certify.py <記録ID> --undo     # 外す
+```
+
+`docs/records/prepared/<記録ID>.json` を直し、latest.json が同じ記録ならそちらもそろえます。
+
+### 試し撮りの動画が無いとき
+
+```
+python src/make_test_video.py
+python src/run_step1.py output/test_video/Screen_Recording_20261201-063000.mp4
+python src/process_video.py output/test_video/Screen_Recording_20261201-063000.mp4 --vessel V001 --cooling-interval 2 --estimate
+```
+
+テスト動画は30秒しかないので、冷えていく様子は `--cooling-interval 2` で確かめます。13秒から先は温度のパネルが出ていない画像なので、温度は要確認になります（読めないときの確かめ）。
