@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="5">
+<meta name="app-version" content="6">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=5">
+<link rel="stylesheet" href="common.css?v=6">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -70,6 +70,7 @@
   .react button small { font-size: 12px; font-weight: 400; }
   .react button[aria-pressed="true"] { background: var(--sea); color: #fff; }
   .react button.thanks[aria-pressed="true"] { background: var(--warm); color: #fff; }
+  .comment-link { text-align: center; margin: 12px 0 0; font-size: 14px; }
   .sent { font-size: 13px; color: var(--ok); text-align: center; min-height: 1.6em; margin: -4px 0 0; }
 </style>
 </head>
@@ -94,7 +95,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=5"></script>
+<script src="common.js?v=6"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -117,6 +118,9 @@
   }
 
   const vessel = vessels.find((v) => v.vessel_id === rec.vessel_id) || {};
+  // 評価の送り先（Google フォーム）。無い・空・形がおかしいときは仮の動き
+  const form = await getJson("data/feedback_form.json").catch(() => null);
+  const formOk = !!(form && form.response_url && form.view_url && form.entry?.record_id && form.entry?.viewer && form.entry?.rating);
   const methodName = (cd) => (methods.find((m) => m.fishing_method_cd === String(cd)) || {}).name;
   const brandOf = (cd) => brands.find((b) => b.brand_cd === String(cd)) || {};
   const events = rec.events || [];
@@ -285,7 +289,8 @@ ${events.some((e) => coolingChart(e)) ? `
         <button type="button" data-react="nominate" aria-pressed="false">この船を指名したい</button>
         <p class="sent" data-sent="nominate"></p>
       </div>
-      <p class="note">デモ用の仮の動きです。実際には送信しません（この端末にだけ記録します）。</p>`,
+      ${formOk ? `<p class="comment-link"><a id="comment-link" target="_blank" rel="noopener">ひと言を書く（改善のヒントもこちら）</a></p>`
+        : `<p class="note">デモ用の仮の動きです。実際には送信しません（この端末にだけ記録します）。</p>`}`,
     },
   ];
 
@@ -355,7 +360,19 @@ ${events.some((e) => coolingChart(e)) ? `
   showTab(+(location.hash.match(/^#tab(\d)$/)?.[1] || 1));
 
   // ---- 見る人の切り替え（上の紹介文も切り替える）----
+  // 「ひと言を書く」：記録IDと今の見る人を入れた状態でフォームを開く
+  function updateCommentLink() {
+    const a = $("comment-link");
+    if (!a || !formOk) return;
+    const q = new URLSearchParams({ usp: "pp_url" });
+    q.set(form.entry.record_id, rec.record_id);
+    q.set(form.entry.viewer, form.values?.viewer?.[viewer] || viewer);
+    a.href = `${form.view_url}?${q}`;
+  }
+  let viewer = "buyer";
   const setViewer = (v) => {
+    viewer = v;
+    updateCommentLink();
     document.querySelectorAll("[data-viewer]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewer === v)));
     document.querySelectorAll(".buyer-only").forEach((el) => (el.hidden = v !== "buyer"));
     const text = v === "buyer" ? rec.text_for_buyers : rec.text_for_shops;
@@ -364,18 +381,46 @@ ${events.some((e) => coolingChart(e)) ? `
   document.querySelectorAll("[data-viewer]").forEach((b) => b.addEventListener("click", () => setViewer(b.dataset.viewer)));
   setViewer("buyer");
 
-  // ---- 評価（仮の動き：押すと「漁協に届きました」）----
+  // ---- 評価 ----
+  // feedback_form.json があれば Google フォームに送る（no-cors なので届いたかは分からない →「送りました」）。
+  // 無ければ仮の動き（押すと「漁協に届きました」と出るだけ）。どちらも同じ記録で同じボタンは1回だけ
   const key = `reaction:${rec.record_id}`;
+  // 会場のスマホを使い回すとき：&reset=1 で押した記録を消す（消したらアドレスから外し、読み直しで何度も消さないようにする）
+  if (params.get("reset") === "1") {
+    localStorage.removeItem(key);
+    params.delete("reset");
+    history.replaceState(null, "", `?${params}${location.hash}`);
+  }
   const sent = JSON.parse(localStorage.getItem(key) || "{}");
-  const markSent = (kind) => {
+  const coop = vessel.issued_by || "漁協";
+  const markSent = (kind, text) => {
     document.querySelector(`[data-react="${kind}"]`).setAttribute("aria-pressed", "true");
-    document.querySelector(`[data-sent="${kind}"]`).textContent = `${vessel.issued_by || "漁協"}に届きました`;
+    document.querySelector(`[data-sent="${kind}"]`).textContent = text || (formOk ? `${coop}に送りました` : `${coop}に届きました`);
   };
-  Object.keys(sent).forEach(markSent);
-  document.querySelectorAll("[data-react]").forEach((b) => b.addEventListener("click", () => {
-    sent[b.dataset.react] = new Date().toISOString();
+  Object.keys(sent).forEach((k) => markSent(k));
+  const sendToForm = (kind) => {
+    const body = new URLSearchParams();
+    body.set(form.entry.record_id, rec.record_id);
+    body.set(form.entry.viewer, form.values?.viewer?.[viewer] || viewer);
+    body.set(form.entry.rating, form.values?.rating?.[kind] || kind);
+    return fetch(form.response_url, { method: "POST", mode: "no-cors", body });
+  };
+  document.querySelectorAll("[data-react]").forEach((b) => b.addEventListener("click", async () => {
+    const kind = b.dataset.react;
+    if (sent[kind]) return;
+    if (formOk) {
+      b.disabled = true;
+      try {
+        await sendToForm(kind);
+      } catch (e) {
+        b.disabled = false;
+        document.querySelector(`[data-sent="${kind}"]`).textContent = "送れませんでした。もう一度押してください";
+        return;
+      }
+    }
+    sent[kind] = new Date().toISOString();
     localStorage.setItem(key, JSON.stringify(sent));
-    markSent(b.dataset.react);
+    markSent(kind);
   }));
 })();
 </script>
