@@ -1,47 +1,68 @@
 {
-  "record_id": "R20261201-V001-01",
+  "record_id": "R20261205-V001-01",
   "vessel_id": "V001",
-  "data_mode": "prepared",
-  "trip_start": "2026-12-01T05:02:00+09:00",
-  "trip_end": "2026-12-01T07:05:00+09:00",
-  "sea_area": "能登半島の沖合（仮）",
+  "data_mode": "live",
+  "trip_start": "2026-12-05T17:22:43+09:00",
+  "trip_end": "2026-12-05T17:22:55+09:00",
+  "sea_area": null,
   "fishing_method_cd": "100",
   "fishing_method_source": "vessel",
-  "fisher_comment": "今朝のブリは脂のっとるがいね。揚げてすぐ神経締めしといたさけ、身の持ちがちがうげんて。",
+  "fisher_comment": null,
   "events": [
     {
-      "time": "2026-12-01T06:14:32+09:00",
-      "action": "神経締め",
-      "brand_cd": "23400",
-      "brand_name": "ブリ",
-      "count": 3,
-      "fish_surface_temp_c": 14.2,
-      "transcript": "ブリ3本、神経締め",
-      "thermal_frame": "frames/R20261201-V001-01_061432.png",
-      "cooling": [
-        {"time": "2026-12-01T06:14:32+09:00", "surface_temp_c": 14.2},
-        {"time": "2026-12-01T06:16:30+09:00", "surface_temp_c": 10.5},
-        {"time": "2026-12-01T06:20:00+09:00", "surface_temp_c": 6.8},
-        {"time": "2026-12-01T06:25:00+09:00", "surface_temp_c": 3.9},
-        {"time": "2026-12-01T06:30:00+09:00", "surface_temp_c": 2.1}
-      ]
-    },
-    {
-      "time": "2026-12-01T06:31:05+09:00",
-      "action": "血抜き",
-      "brand_cd": "27400",
-      "brand_name": "マダイ",
-      "count": 1,
-      "fish_surface_temp_c": 15.8,
-      "transcript": "マダイ1本、血抜き",
-      "thermal_frame": "frames/R20261201-V001-01_063105.png",
-      "fishing_method_cd": "200",
-      "cooling": [
-        {"time": "2026-12-01T06:31:05+09:00", "surface_temp_c": 15.8},
-        {"time": "2026-12-01T06:33:00+09:00", "surface_temp_c": 11.9},
-        {"time": "2026-12-01T06:37:00+09:00", "surface_temp_c": 7.4},
-        {"time": "2026-12-01T06:42:00+09:00", "surface_temp_c": 4.2},
-        {"time": "2026-12-01T06:47:00+09:00", "surface_temp_c": 2.6}
+      "time": "2026-12-05T17:22:46+09:00",
+      "action": "その他",
+      "brand_cd": null,
+      "brand_name": null,
+      "count": null,
+      "fish_surface_temp_c": 5.3,
+      "temp_source": "avg",
+      "r1_avg_temp_c": 5.3,
+      "transcript": "これはサバ。／今回は切り身にしてパックに詰めているところ。／以上。",
+      "thermal_frame": "frames/R20261205-V001-01_172250.jpg",
+      "cooling": [],
+      "video_time_s": 3.5,
+      "brand_heard": "サバ",
+      "temp_readings": [
+        {
+          "use": "kill",
+          "video_time_s": 5.13,
+          "frame": "frames/t0005.13.jpg",
+          "max_c": 20.3,
+          "cen_c": null,
+          "min_c": 0.6,
+          "r1_max_c": 14.2,
+          "r1_min_c": 0.6,
+          "r1_avg_c": 4.8,
+          "seen_text": "Max 20.3℃ / Min 0.6℃ / R1 Max 14.2℃ / Min 0.6℃ / Avg 4.8 ℃",
+          "status": "ok"
+        },
+        {
+          "use": "kill",
+          "video_time_s": 6.03,
+          "frame": "frames/t0006.03.jpg",
+          "max_c": 20.9,
+          "cen_c": null,
+          "min_c": 1.3,
+          "r1_max_c": 14.8,
+          "r1_min_c": 1.3,
+          "r1_avg_c": 5.5,
+          "seen_text": "Max 20.9℃ / Min 1.3℃ / R1 Max 14.8℃ / Min 1.3℃ / Avg 5.5 ℃",
+          "status": "ok"
+        },
+        {
+          "use": "kill",
+          "video_time_s": 7.07,
+          "frame": "frames/t0007.07.jpg",
+          "max_c": 20.8,
+          "cen_c": null,
+          "min_c": 1.2,
+          "r1_max_c": 14.7,
+          "r1_min_c": 1.2,
+          "r1_avg_c": 5.3,
+          "seen_text": "Max 20.8℃ / Min 1.2℃ / R1 Max 14.7℃ / Min 1.2℃ / Avg 5.3 ℃",
+          "status": "ok"
+        }
       ]
     }
   ],
@@ -49,11 +70,31 @@
     "type": "推定",
     "label": "鮮度時計",
     "basis": "締め方・締めた時刻・温度・経過時間から推定",
-    "as_of": "2026-12-01T09:30:00+09:00"
+    "as_of": null
   },
-  "text_for_buyers": "定置網のブリ3本は 6:14 に船上で神経締め。締めた直後の魚体の表面温度 14.2℃ から、氷水で約15分のうちに 2.1℃ まで下げています。マダイ1本は釣で揚げて血抜き済み。漁師と漁協が確認した記録です。",
-  "text_for_shops": "能登の定置網で揚がったブリです。漁師が船の上ですぐ神経締めし、氷水でしっかり冷やしてから運んでいます。お刺身で、身の張りと透明感を楽しんでください。",
-  "text_for_consumers": "（AIが作成する消費者向けの紹介文）",
-  "confirmed_by_fisher": true,
-  "certified_by_coop": true
+  "text_for_buyers": "○○漁港（仮）の○○丸（仮）が定置網で漁獲した魚の記録です。17:22に記録した時点での表面温度は5.3℃です。締め方は聞き取れず記録がないため、締め処理をしたかどうかも分かっておらず、漁師と漁協への確認が必要です。",
+  "text_for_shops": "○○漁港（仮）の○○丸（仮）が定置網でとった魚です。17時22分に記録した魚の表面温度は5.3℃でした。締め方は記録がなく、締めたかどうかは今のところ分かっていません。",
+  "text_for_consumers": null,
+  "text_generated": {
+    "by": "ai",
+    "model": "claude-opus-5-5",
+    "generated_at": "2026-12-05T18:43:36+09:00",
+    "reviewed": false
+  },
+  "thermal_settings": {
+    "emissivity": null,
+    "distance_m": null
+  },
+  "confirmed_by_fisher": false,
+  "certified_by_coop": false,
+  "review_notes": [
+    "締め方の言葉が無いため『その他』として記録（要確認）。聞こえた言葉：「これはサバ。」「今回は切り身にしてパックに詰めているところ。」「以上。」",
+    "17:22:46のその他（銘柄不明）の締めた時の温度：中心の温度（Cen）が読めず、範囲R1の平均（Avg）で代わりにしたため要確認",
+    "17:22:46のその他（銘柄不明）の締めた時の温度：3コマ中3コマで範囲R1の最高と最低の差が13.6℃ある（範囲に背景が入っているか、手や道具が重なっている可能性）ため要確認",
+    "17:22:46のその他（銘柄不明）の銘柄：決めきれない（「サバ」とだけ言われており、マサバ（36600）かゴマサバ（36500）か決めきれないため銘柄CDは空にした。本数はどの発話でも言われていない。）ため要確認",
+    "17:22:46のその他（銘柄不明）の本数：発話の中で言われていないため要確認",
+    "声：「記録開始」の発話が見つからないため要確認（記録の始まりは動画の先頭とみなす）",
+    "声：締めの発話（神経締め・血抜き・活け締め）が1つも見つからないため要確認",
+    "放射率・距離の設定値が記録されていないため要確認（--emissivity・--distance で渡す）"
+  ]
 }
