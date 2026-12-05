@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="6">
+<meta name="app-version" content="7">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=6">
+<link rel="stylesheet" href="common.css?v=7">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -86,7 +86,7 @@
 
   <div class="viewer" role="group" aria-label="見る人">
     <button type="button" data-viewer="buyer" aria-pressed="true">仲卸</button>
-    <button type="button" data-viewer="shop" aria-pressed="false">お店</button>
+    <button type="button" data-viewer="shop" aria-pressed="false">お店・お客さん</button>
   </div>
 
   <div class="intro" id="intro"></div>
@@ -95,7 +95,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=6"></script>
+<script src="common.js?v=7"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -286,7 +286,7 @@ ${events.some((e) => coolingChart(e)) ? `
       <div class="react">
         <button type="button" class="thanks" data-react="thanks" aria-pressed="false">あんやと <small>（ありがとう）</small></button>
         <p class="sent" data-sent="thanks"></p>
-        <button type="button" data-react="nominate" aria-pressed="false">この船を指名したい</button>
+        <button type="button" data-react="nominate" aria-pressed="false">またこの船から仕入れたい</button>
         <p class="sent" data-sent="nominate"></p>
       </div>
       ${formOk ? `<p class="comment-link"><a id="comment-link" target="_blank" rel="noopener">ひと言を書く（改善のヒントもこちら）</a></p>`
@@ -376,7 +376,10 @@ ${events.some((e) => coolingChart(e)) ? `
     document.querySelectorAll("[data-viewer]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewer === v)));
     document.querySelectorAll(".buyer-only").forEach((el) => (el.hidden = v !== "buyer"));
     const text = v === "buyer" ? rec.text_for_buyers : rec.text_for_shops;
-    $("intro").innerHTML = `<span class="for">${v === "buyer" ? "仲卸のみなさんへ" : "お店のみなさんへ"}</span>${esc(text) || UNSET}${text ? aiMark() : ""}`;
+    $("intro").innerHTML = `<span class="for">${v === "buyer" ? "仲卸のみなさんへ" : "お店・お客さんへ"}</span>${esc(text) || UNSET}${text ? aiMark() : ""}`;
+    // 指名のボタンは見る人で言い方を変える（フォームに送る値は「この船を指名したい」のまま）
+    document.querySelector('[data-react="nominate"]').textContent =
+      v === "buyer" ? "またこの船から仕入れたい" : "またこの船の魚を食べたい";
   };
   document.querySelectorAll("[data-viewer]").forEach((b) => b.addEventListener("click", () => setViewer(b.dataset.viewer)));
   setViewer("buyer");
