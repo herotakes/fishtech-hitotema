@@ -35,7 +35,7 @@ from build_record import (find_vessel, fishing_method_for, frame_jpg, iso, load_
 from claude_client import ClaudeJSON  # noqa: E402
 from extract import out_dir_for  # noqa: E402
 from image_sources.base import JST  # noqa: E402
-from read_temp import PanelReading, TempReader, parse_crop, summarize  # noqa: E402
+from read_temp import PanelReading, TempReader, crop_thermal, parse_crop, summarize  # noqa: E402
 
 
 # 締めの言葉が無く、魚の名前だけ聞こえたときの締め方
@@ -132,7 +132,8 @@ def main() -> None:
     ap.add_argument("--no-cache", action="store_true", help="API の結果のキャッシュを使わない")
     ap.add_argument("--cooling", action="store_true", help="冷えていく様子も読む（既定は読まない）")
     ap.add_argument("--cooling-interval", type=float, default=10.0, help="--cooling のとき、読む間隔（秒。既定 10）")
-    ap.add_argument("--panel-crop", help="温度のパネルの位置（x,y,幅,高さ の割合。既定 0,0,0.28,0.34。none で切り抜かない）")
+    ap.add_argument("--panel-crop", help="温度を読むときの切り抜き。既定 auto（サーモの映像の範囲を自動で見つける）。"
+                    "x,y,幅,高さ の割合で指定もできる。none で切り抜かない")
     ap.add_argument("--emissivity", type=float, help="サーモの放射率の設定値（例：0.96）")
     ap.add_argument("--distance", type=float, help="サーモの距離の設定値（m。例：0.3）")
     args = ap.parse_args()
@@ -240,7 +241,7 @@ def main() -> None:
                 rel = f"frames/{record_id}_{real(f['time_s']):%H%M%S}.jpg"
                 if rel in frames_out:
                     rel = rel.replace(".jpg", f"_{k['id']}.jpg")
-                frames_out[rel] = frame_jpg(data[f["file"]])
+                frames_out[rel] = frame_jpg(crop_thermal(data[f["file"]]))  # サーモの映像の範囲だけを保存する
                 thermal_frame = rel
             except Exception as e:
                 notes.append(f"{label}：締めた時の画像を保存できないため要確認（{e}）")
@@ -298,9 +299,12 @@ def main() -> None:
 
     # 6. 紹介文
     print("6. 紹介文を作る")
-    method_cd, _ = fishing_method_for(vessel)
+    method_cd, method_source = fishing_method_for(vessel)
+    method = method_name(masters, method_cd)
+    if method and method_source != "coop":  # 漁協が確定するまでは船台帳の値。言い切らせない
+        method = f"{method}（船台帳の登録。漁協の確認前）"
     facts = {
-        "船名": vessel.get("vessel_name"), "漁港": vessel.get("port"), "漁法": method_name(masters, method_cd),
+        "船名": vessel.get("vessel_name"), "漁港": vessel.get("port"), "漁法": method,
         "締め": [{
             "銘柄": e["brand_name"], "本数": e["count"], "締め方": e["action"],
             "締めた時刻": f"{parse_time(e['time']).hour}:{parse_time(e['time']).minute:02d}",
@@ -310,7 +314,7 @@ def main() -> None:
         } if e["action"] != OTHER_KIND else {
             # 「その他」の時刻は締めた時刻ではない（魚の名前を言い始めた時刻）。締めたように書かせない
             "銘柄": e["brand_name"], "本数": e["count"],
-            "締め方": "記録なし（締め方の言葉が聞き取れなかった。締めたかどうかも分からない）",
+            "締め方": "漁師と漁協が確認中",
             "記録した時刻": f"{parse_time(e['time']).hour}:{parse_time(e['time']).minute:02d}",
             "記録したときの表面温度_℃": e["fish_surface_temp_c"],
         } for e in events],
