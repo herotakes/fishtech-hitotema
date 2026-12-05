@@ -217,6 +217,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 
 - 待ち時間は合計で数分かかる見込み。その間はPCの画面で処理の進み具合や先に出た結果を見せられるようにする
 - 同期が来ないときの予備として、USBケーブルで動画をPCに移して同じ処理を手動で実行できるようにしておく
+- 監視は `python src/watch_inbox.py`（inbox は .env の `INBOX_DIR`、`--no-push` でリハーサル、`--once <動画>` で1本だけ）。大きさが10秒変わらず開けるようになったら `output/<動画名>/` にコピーしてから処理し、run_step1.py → process_video.py `--mode live` → switch_mode.py live `--push` を呼ぶ。失敗したら latest.json は変えない。締めが無い動画は公開しない。使い方は README
 
 ## 注意
 - このリポジトリは公開する可能性がある。APIキーは .env に置き、コミットしない

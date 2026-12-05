@@ -221,6 +221,46 @@ python src/switch_mode.py prepared --push     # ライブで失敗したら、�
 - 上書き前の latest.json は `output/latest_backup/` に残ります
 - `--push` は latest.json とその記録の画像だけをコミットして push します。リモートの方が新しくて断られたら、`git pull` してからもう一度実行します（自動では pull しません）
 
+## ライブモードの監視（watch_inbox.py）
+
+会場で撮った動画が Googleドライブの `fish-demo/inbox` に届いたら、自動で処理して箱のQRの先（latest.json）に出します。
+
+```
+python src/watch_inbox.py                       # 監視を始める（Ctrl+C で止める）
+python src/watch_inbox.py --no-push             # リハーサル：GitHub に上げずに latest.json まで
+python src/watch_inbox.py --once <動画のパス>   # 1本だけ処理する（同期が来ないとき、USB で PC に移した動画など）
+python src/watch_inbox.py --vessel V002         # 船ID（既定は config/demo.json の live_vessel_id。無ければ V001）
+python src/watch_inbox.py --settle 20           # 同期が終わったとみなすまでの秒数（既定 10）
+```
+
+**準備**：`.env` に inbox の場所を書きます（`.env.example` を参照）。
+
+```
+INBOX_DIR=G:\マイドライブ\fish-demo\inbox
+```
+
+**何をするか**
+- 3秒ごとに inbox を見ます。起動したときにすでにある動画は処理しません。処理した動画は `output/watch_state.json` に残り、二度処理しません
+- 新しい動画が届いたら、大きさが10秒変わらず、開けるようになるのを待ちます。そのあと `output/<動画名>/` に丸ごとコピーしてから処理します（G: はストリーミングのドライブで、大きさが先に見えて中身があとから降りてくることがあるため。コピーに失敗したら、待つところに戻って3回までやり直します）
+- 処理は既存のスクリプトを順に呼びます：`run_step1.py` → `process_video.py --mode live` → `switch_mode.py live <記録ID> --push`。`--as-of`（鮮度時計が進む）・`--cooling`・確認（certify）は付けません。画面には「確認前」と出ます
+- PC の画面に、段階（動画が届きました → 同期の完了を待っています → 動画を取り込んでいます → 声を文字にしています → 温度を読んでいます → 紹介文を作っています → 公開しています → 完了）と、段階ごとの秒数・合計を出します。文字にした発話・見つかった締め・読めた温度・要確認は、分かったところですぐ出します
+- 1本ずつ順番に処理します。inbox の動画は消したり動かしたりしません
+- 子の出力は全部 `output/<動画名>/watch.log` に残ります
+
+**リハーサル**
+1. `python src/watch_inbox.py --no-push` で監視を始める
+2. スマホで画面録画 → FolderSync で同期（手動同期でよい）
+3. PC の画面で「完了」まで進むか、かかった秒数を見る。`python src/serve.py` を起動して `http://localhost:8000/record.html?id=latest` で確かめる
+4. 終わったら `python src/switch_mode.py prepared` で事前モードに戻す
+
+**失敗したとき**
+- どの段階で失敗したか・エラーの要点が出て、その動画はやめて監視を続けます。latest.json は変えません
+  - 事前モードのままなら「戻す必要はありません」と出ます
+  - 前のライブの記録を出しているときは、戻し方（`python src/switch_mode.py prepared --push`）が出ます
+- 締めが1つも見つからない動画は公開しません（「ブリ、神経締め」のように言ってもう一度撮る）
+- 失敗した動画は自動ではやり直しません（`watch_state.json` に「失敗」として残る）。直したら、出てきた `--once` のコマンドでやり直します
+- push だけ失敗したときは、latest.json は書き換わっています。`git pull` してから `python src/switch_mode.py live <記録ID> --push`、または事前モードに戻します
+
 ## 本番用の事前の記録を作る
 
 事前モードで見せる記録を、試し撮りの動画から作り直す手順です。冷えていく様子は今回のデモでは扱わないので、`--cooling` は付けません（`design/変更記録.md` 2026-12-04）。
