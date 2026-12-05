@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_record import LATEST, LIVE, ROOT  # noqa: E402
 from claude_client import load_dotenv  # noqa: E402
+from process_video import NO_KILL_MESSAGE, load_segments  # noqa: E402
 
 SRC = ROOT / "src"
 OUTPUT = ROOT / "output"
@@ -266,12 +267,10 @@ def process(video: Path, args, state: dict, wait: bool) -> bool:
             log.write(f"\n===== {datetime.now().isoformat(timespec='seconds')} {video} =====\n")
             prog.stage("声を文字にしています")
             run_child(prog, ["run_step1.py", str(local)], log)
-            try:
-                ev = json.loads((local.parent / "events.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError) as e:
-                raise StageFailed(prog.current, f"events.json を読めません（{e}）")
-            if not any(e.get("type") == "kill" for e in ev.get("events", [])):
-                raise StageFailed(prog.current, "締めが見つかりませんでした。「ブリ、神経締め」のように言って、もう一度撮ってください")
+            # 声が1つも無ければここで止める（API を呼ばずに済む）。締めの言葉が無くても、魚の名前があれば
+            # process_video.py が締め方「その他」で記録を作る。魚の名前も無ければ process_video.py が止める
+            if not load_segments(local.parent):
+                raise StageFailed(prog.current, NO_KILL_MESSAGE + "（声が聞き取れていません）")
 
             prog.stage("温度を読んでいます")
             lines = run_child(prog, ["process_video.py", str(local.parent), "--vessel", args.vessel, "--mode", "live"],

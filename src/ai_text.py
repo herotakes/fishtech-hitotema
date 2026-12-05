@@ -130,6 +130,90 @@ def extract_brands(api: ClaudeJSON, kills: list[dict], other_texts: list[str],
     return results
 
 
+# ---- 締めの言葉が無いとき：魚の名前を探す（全部の発話をまとめて1回で聞く）----
+
+FISH_PROMPT = """あなたは石川県の漁港で、魚を扱う作業中に話した言葉から、魚の銘柄と本数を記録する係です。
+
+下の「発話」は、作業中の声を文字起こししたものです（id 順）。締め方（神経締めなど）の言葉は聞き取れていません。
+文字起こしの間違い、方言（金沢・能登の言い方など）、言い間違い、地方名があり得ます。
+
+次を答えてください。
+- segment_id：魚の名前が出てくる最初の発話の id。どの発話にも魚の名前が無ければ null
+- heard：その発話で、銘柄や本数として聞こえた言葉（そのまま書き写す。無ければ null）
+- brand_cd：「銘柄の候補」の中から一番合う銘柄CD。候補に無い・決めきれないときは null
+- count：魚の本数（尾数）。発話の中で数が言われていなければ null。推測で入れない
+- confident：銘柄と本数の両方に自信があれば true。推し量ったときや迷ったときは false
+- reason：そう判断した理由を短く
+- other_fish：ほかの発話で聞こえた、別の魚の名前（聞こえたまま。無ければ空の配列）"""
+
+FISH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "segment_id": {"type": ["integer", "null"]},
+        "heard": {"type": ["string", "null"]},
+        "brand_cd": {"type": ["string", "null"]},
+        "count": {"type": ["integer", "null"]},
+        "confident": {"type": "boolean"},
+        "reason": {"type": "string"},
+        "other_fish": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["segment_id", "heard", "brand_cd", "count", "confident", "reason", "other_fish"],
+    "additionalProperties": False,
+}
+
+
+@dataclass
+class FishResult:
+    segment_id: int | None = None   # 魚の名前があった最初の発話の id（無ければ None）
+    brand: BrandResult = field(default_factory=BrandResult)
+    other_fish: list[str] = field(default_factory=list)
+    status: str = "ok"              # "ok" / "no_api_key" / "error"
+    message: str = ""
+
+
+def find_fish(api: ClaudeJSON, segments: list[dict], brands: list[dict]) -> FishResult:
+    """segments：[{"id", "start", "text"}]。魚の名前があった最初の発話と、その銘柄・本数を1回の問い合わせで探す"""
+    res = FishResult()
+    if not segments:
+        return res
+    by_cd = {b["brand_cd"]: b for b in brands}
+    payload = [{"id": s["id"], "発話": s["text"]} for s in segments]
+    candidates = "\n".join(f"{b['brand_cd']},{b['display_name']},{b.get('name', '')}" for b in brands)
+    content = [{"type": "text", "text": f"{FISH_PROMPT}\n\n## 銘柄の候補（銘柄CD,表示名,銘柄名）\n{candidates}\n\n"
+                                        f"## 発話\n{json.dumps(payload, ensure_ascii=False, indent=2)}"}]
+    answer = api.ask(_key("fish", {"p": payload, "c": candidates}), content, FISH_SCHEMA, effort="medium")
+    if answer.status != "ok":
+        res.status, res.message = answer.status, answer.message
+        return res
+
+    d = answer.data
+    texts = {s["id"]: s["text"] for s in segments}
+    sid = d.get("segment_id")
+    if sid not in texts:
+        return res  # 魚の名前が無い（または知らない id）
+    res.segment_id = sid
+    r = res.brand
+    r.heard, r.reason = d.get("heard"), d.get("reason", "")
+    cd = d.get("brand_cd")
+    if cd is not None and str(cd) in by_cd:
+        r.brand_cd, r.brand_name = str(cd), by_cd[str(cd)]["display_name"]
+    elif cd is not None:
+        r.reasons.append(f"銘柄：AI が銘柄マスタに無い銘柄CD「{cd}」を返した")
+    if r.brand_cd is None and not r.reasons:
+        r.reasons.append(f"銘柄：決めきれない（{r.reason or '魚の名前が候補に無い'}）")
+    count = d.get("count")
+    if count is not None and (count <= 0 or not _NUMERAL.search(unicodedata.normalize("NFKC", texts[sid]))):
+        r.reasons.append(f"本数：発話の中に数が見当たらない、またはおかしい（AI は {count} と答えた）")
+        count = None
+    r.count = count
+    if r.count is None and not any(x.startswith("本数") for x in r.reasons):
+        r.reasons.append("本数：発話の中で言われていない")
+    if not d.get("confident") and r.brand_cd is not None:
+        r.reasons.append(f"銘柄・本数：AI の自信が低い（{r.reason}）")
+    res.other_fish = [x for x in d.get("other_fish") or [] if x]
+    return res
+
+
 # ---- 紹介文 ----
 
 INTRO_PROMPT = """漁師が魚を締めた記録から、紹介文を2つ作ってください。

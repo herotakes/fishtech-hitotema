@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="7">
+<meta name="app-version" content="8">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=7">
+<link rel="stylesheet" href="common.css?v=8">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -61,6 +61,7 @@
   .chart .cap { font-size: 12px; color: var(--sub); }
   .chart svg { width: 100%; height: auto; display: block; }
   .quote { font-size: 13px; color: var(--sub); margin-top: 6px; }
+  .tag.other-kind { font-size: 14px; margin-left: 0; vertical-align: 0; }
 
   .react { display: grid; gap: 10px; }
   .react button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px;
@@ -95,7 +96,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=7"></script>
+<script src="common.js?v=8"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -139,15 +140,22 @@
 
   // ---- 鮮度時計（推定）：最初に締めた時刻から「基準の時刻」まで ----
   // freshness.as_of があればその時刻で止めて「○時点」を付ける（事前モード）。無ければ今の時刻で進める（ライブ）
-  const firstKill = events.map((e) => new Date(e.time)).filter((d) => !isNaN(d)).sort((a, b) => a - b)[0];
+  // 締め方「その他」（締めの言葉が無く、魚の名前だけ聞こえた）の時刻は締めた時刻ではないので数えない。
+  // 「その他」しか無いときは、その時刻から「記録して○時間」と出し、「締めた時刻 要確認」を付ける
+  const OTHER = "その他";
+  const firstOf = (list) => list.map((e) => new Date(e.time)).filter((d) => !isNaN(d)).sort((a, b) => a - b)[0];
+  const realKill = firstOf(events.filter((e) => e.action !== OTHER));
+  const firstKill = realKill || firstOf(events);
+  const clockWord = realKill ? "締めて" : "記録して";
   const asOf = rec.freshness?.as_of ? new Date(rec.freshness.as_of) : null;
   const clockText = () => {
     if (!firstKill) return "締めた時刻 要確認";
     const min = Math.max(0, Math.floor(((asOf || new Date()) - firstKill) / 60000));
     const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
-    return `締めて${d ? d + "日" : ""}${h}時間${String(m).padStart(2, "0")}分`;
+    return `${clockWord}${d ? d + "日" : ""}${h}時間${String(m).padStart(2, "0")}分`;
   };
-  const asOfText = asOf ? `${fmtTime(rec.freshness.as_of)}時点` : "";
+  const asOfText = [asOf ? `${fmtTime(rec.freshness.as_of)}時点` : "", firstKill && !realKill ? "締めた時刻 要確認" : ""]
+    .filter(Boolean).join("・");
   const tick = () => {
     $("h-clock").textContent = clockText();
     document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clockText()));
@@ -250,16 +258,18 @@
     {
       num: 3, icon: "hand", short: "ひと手間", title: "締め・処理（ひと手間）", html: events.length ? events.map((e) => `
       <div class="event">
-        <h3>${esc(brandOf(e.brand_cd).display_name || e.brand_name || "銘柄 要確認")}　${esc(e.action || "締め方 要確認")}
+        <h3>${esc(brandOf(e.brand_cd).display_name || e.brand_name || "銘柄 要確認")}　${e.action === OTHER
+          ? `<span class="tag check other-kind">${OTHER}（要確認）</span>` : esc(e.action || "締め方 要確認")}
           <span class="time">${fmtTime(e.time)}</span></h3>
-        <div>締めたときの魚体温度 <span class="temp">${e.fish_surface_temp_c != null ? esc(e.fish_surface_temp_c) + "℃" : "—"}</span>
+        ${e.action === OTHER ? `<div class="quote">締め方の言葉は聞き取れませんでした。聞こえた言葉：「${esc(e.transcript || "")}」</div>` : ""}
+        <div>${e.action === OTHER ? "記録したときの魚体温度" : "締めたときの魚体温度"} <span class="temp">${e.fish_surface_temp_c != null ? esc(e.fish_surface_temp_c) + "℃" : "—"}</span>
           <span class="tag measured">表面温度・測定</span>${tempSource(e)}</div>
         ${eventMethod(e) ? `<div>漁法：${eventMethod(e)}</div>` : ""}
         <div class="media">
           <div class="thermal">${e.thermal_frame ? `<img src="${esc(e.thermal_frame)}" alt="締めたときのサーモ画像" onerror="this.parentNode.textContent='サーモ画像（準備中）'">` : "サーモ画像なし"}</div>
           ${coolingChart(e)}
         </div>
-        ${String(e.transcript ?? "").trim() ? `<div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>` : ""}
+        ${e.action !== OTHER && String(e.transcript ?? "").trim() ? `<div class="quote buyer-only">発話：「${esc(e.transcript)}」</div>` : ""}
       </div>`).join("") + `
       <p class="caution">温度はサーモカメラで測った<strong>魚体の表面温度</strong>です（身の中心温度ではありません）。
 ${events.some((e) => coolingChart(e)) ? `

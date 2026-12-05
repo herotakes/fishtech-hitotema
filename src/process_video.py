@@ -13,6 +13,8 @@
        冷えていく様子（cooling）にする。締めの発話から5秒（手や包丁が映り込む）と、
        次の発話の直前5秒（次の魚が十字に入る）は使わない
     5. 発話から銘柄・本数を取り出す（Claude API。銘柄マスタの候補から選ばせる）。漁法は船台帳から
+       締めの言葉が1つも無いときは、全部の発話から魚の名前を1回の問い合わせで探し、見つかればその発話の
+       言い始めを締めた時刻とみなして、締め方「その他」（要確認）の締めを1つ作る。魚の名前も無ければ止める
     6. 仲卸・お店向けの紹介文を作る（Claude API。記録の事実だけから。AI が作った印を残す）
     7. 記録のJSONに書き出す（docs/records/prepared/<記録ID>.json、締めた時の画像は docs/frames/）
     8. 録画の開始時刻＋動画内の秒数で実際の時刻にする（開始時刻は --start で上書きできる）
@@ -27,13 +29,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ai_text import CACHE_PATH as AI_CACHE, extract_brands, write_intro  # noqa: E402
+from ai_text import CACHE_PATH as AI_CACHE, extract_brands, find_fish, write_intro  # noqa: E402
 from build_record import (find_vessel, fishing_method_for, frame_jpg, iso, load_masters, method_name,  # noqa: E402
                           next_record_id, print_check_url, print_notes, record_shell, write_record)
 from claude_client import ClaudeJSON  # noqa: E402
 from extract import out_dir_for  # noqa: E402
 from image_sources.base import JST  # noqa: E402
 from read_temp import PanelReading, TempReader, parse_crop, summarize  # noqa: E402
+
+
+# 締めの言葉が無く、魚の名前だけ聞こえたときの締め方
+OTHER_KIND = "その他"
+NO_KILL_MESSAGE = "締めが見つかりませんでした。魚の名前と締め方（例：「ブリ、神経締め」）を言って、もう一度撮ってください"
+
+
+def load_segments(out: Path) -> list[dict]:
+    """文字起こしの発話（id・始まりの秒数・文字）。文字が空のものは除く"""
+    try:
+        tr = json.loads((out / "transcript.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [{"id": s["id"], "start": s["start"], "text": s["text"]} for s in tr.get("segments", []) if s["text"].strip()]
 
 
 def parse_time(text: str) -> datetime:
@@ -106,7 +122,8 @@ def main() -> None:
     ap.add_argument("video", help="動画のパス、または output/<動画名>")
     ap.add_argument("--vessel", required=True, help="船ID（例：V001）")
     ap.add_argument("--start", help="録画の開始時刻を上書きする（例：2026-12-01T06:30:00）")
-    ap.add_argument("--as-of", help="鮮度時計の基準の時刻（例：2026-12-02T05:00）。既定は「終わり」の時刻")
+    ap.add_argument("--as-of", help="鮮度時計の基準の時刻（例：2026-12-02T05:00）。既定は「終わり」の時刻。"
+                    "--mode live では既定で入れない（画面で時計が進む）")
     ap.add_argument("--record-id", help="記録ID（既定：R<日付>-<船ID>-<連番>）")
     ap.add_argument("--mode", choices=["prepared", "live"], default="prepared", help="data_mode（既定 prepared）")
     ap.add_argument("--latest", action="store_true", help="latest.json にもコピーする")
@@ -127,6 +144,33 @@ def main() -> None:
     kills = sorted((e for e in ev["events"] if e["type"] == "kill"), key=lambda e: e["time_s"])
     duration = vid.get("duration_s") or ev.get("duration_s") or 0.0
     notes: list[str] = []
+    ai = ClaudeJSON(AI_CACHE, use_cache=not args.no_cache)
+
+    # 締めの言葉が1つも無いとき：魚の名前があれば、締め方「その他」として締めを1つ作る
+    fish = None
+    if not kills:
+        segments = load_segments(out)
+        if not segments:
+            raise SystemExit(NO_KILL_MESSAGE + "（声が聞き取れていません）")
+        if args.estimate:
+            print("締めの言葉が無いため、魚の名前を探す（API 1 回）")
+        else:
+            print("締めの言葉が無いため、全部の発話から魚の名前を探す")
+            fish = find_fish(ai, segments, masters["brands"])
+            if fish.status != "ok":
+                raise SystemExit(f"{NO_KILL_MESSAGE}（魚の名前を探せませんでした：{fish.message or fish.status}）")
+            if fish.segment_id is None:
+                raise SystemExit(NO_KILL_MESSAGE + "（魚の名前も聞き取れませんでした）")
+            seg = next(s for s in segments if s["id"] == fish.segment_id)
+            heard_all = "／".join(s["text"].strip() for s in segments if s["text"].strip())
+            kills = [{"id": "e_other", "type": "kill", "kind": OTHER_KIND, "time_s": seg["start"],
+                      "utterance_start": seg["start"], "utterance_text": heard_all, "segment_text": seg["text"]}]
+            print(f"  {seg['start']:.1f} 秒「{seg['text'].strip()}」→ {fish.brand.brand_name or '銘柄 要確認'}"
+                  f"（締め方「{OTHER_KIND}」）")
+            notes.append(f"締め方の言葉が無いため『{OTHER_KIND}』として記録（要確認）。聞こえた言葉："
+                         + "".join(f"「{s['text'].strip()}」" for s in segments if s["text"].strip()))
+            if fish.other_fish:
+                notes.append(f"ほかの発話で別の魚（{'・'.join(fish.other_fish)}）も聞こえたが、記録していないため要確認")
 
     # 8. 時刻：録画の開始時刻＋動画内の秒数
     if args.start:
@@ -168,8 +212,7 @@ def main() -> None:
 
     # 5. 銘柄・本数
     print("5. 銘柄・本数を取り出す")
-    ai = ClaudeJSON(AI_CACHE, use_cache=not args.no_cache)
-    brand_results = extract_brands(
+    brand_results = {kills[0]["id"]: fish.brand} if fish else extract_brands(
         ai, [{"id": k["id"], "utterance_text": k.get("utterance_text") or k["segment_text"],
               "segment_text": k["segment_text"]} for k in kills],
         [s["text"] for s in ev.get("other_segments", [])], masters["brands"])
@@ -264,6 +307,12 @@ def main() -> None:
             "締めたときの表面温度_℃": e["fish_surface_temp_c"],
             "冷やした後": ({"締めてから_分": round((parse_time(e["cooling"][-1]["time"]) - parse_time(e["time"])).total_seconds() / 60),
                          "表面温度_℃": e["cooling"][-1]["surface_temp_c"]} if len(e["cooling"]) >= 2 else None),
+        } if e["action"] != OTHER_KIND else {
+            # 「その他」の時刻は締めた時刻ではない（魚の名前を言い始めた時刻）。締めたように書かせない
+            "銘柄": e["brand_name"], "本数": e["count"],
+            "締め方": "記録なし（締め方の言葉が聞き取れなかった。締めたかどうかも分からない）",
+            "記録した時刻": f"{parse_time(e['time']).hour}:{parse_time(e['time']).minute:02d}",
+            "記録したときの表面温度_℃": e["fish_surface_temp_c"],
         } for e in events],
     }
     intro = write_intro(ai, facts) if events else None
@@ -272,7 +321,8 @@ def main() -> None:
 
     # 7. 書き出し
     trip_start, trip_end = real(ev["start_s"]), real(ev["end_s"])
-    as_of = parse_time(args.as_of) if args.as_of else trip_end
+    # 鮮度時計の基準：--as-of → 無ければ事前モードは「終わり」の時刻で止める。ライブは入れない（画面で時計が進む）
+    as_of = parse_time(args.as_of) if args.as_of else (None if args.mode == "live" else trip_end)
     record = record_shell(record_id=record_id, vessel=vessel, events=events, trip_start=trip_start, trip_end=trip_end,
                           as_of=as_of, notes=notes, data_mode=args.mode, thermal_settings=settings, intro=intro)
 
