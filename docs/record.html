@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="8">
+<meta name="app-version" content="9">
 <title>ひと手間の記録</title>
-<link rel="stylesheet" href="common.css?v=8">
+<link rel="stylesheet" href="common.css?v=9">
 <style>
   .mode { font-size: 12px; text-align: center; padding: 4px; color: #fff; background: var(--sub); }
   .mode.live { background: var(--warm); }
@@ -61,6 +61,7 @@
   .chart .cap { font-size: 12px; color: var(--sub); }
   .chart svg { width: 100%; height: auto; display: block; }
   .quote { font-size: 13px; color: var(--sub); margin-top: 6px; }
+  .heard { font-size: max(.6em, 12px); font-weight: 400; opacity: .85; }
   .tag.other-kind { font-size: 14px; margin-left: 0; vertical-align: 0; }
 
   .react { display: grid; gap: 10px; }
@@ -96,7 +97,7 @@
   <div id="error"></div>
 </main>
 
-<script src="common.js?v=8"></script>
+<script src="common.js?v=9"></script>
 <script>
 (async function () {
   const { esc, UNSET, fmtTime, getJson, registrationHtml, ICONS } = H;
@@ -125,16 +126,25 @@
   const methodName = (cd) => (methods.find((m) => m.fishing_method_cd === String(cd)) || {}).name;
   const brandOf = (cd) => brands.find((b) => b.brand_cd === String(cd)) || {};
   const events = rec.events || [];
+  // 銘柄の名前（HTML）。銘柄CDが空でも、聞こえた魚の名前（brand_heard）があれば「サバ（聞こえた名前・要確認）」と出す。
+  // 銘柄CDは画面で決めない（聞こえたままを出すだけ）
+  const HEARD_NOTE = "（聞こえた名前・要確認）";
+  const brandHtml = (e) => {
+    const name = brandOf(e.brand_cd).display_name || e.brand_name;
+    if (name) return esc(name);
+    const heard = String(e.brand_heard ?? "").trim();
+    return heard ? `${esc(heard)}<span class="heard">${HEARD_NOTE}</span>` : "";
+  };
 
   // ---- 上部 ----
   const modeEl = $("mode");
   if (rec.data_mode === "live") { modeEl.textContent = "いま撮影したデータ"; modeEl.classList.add("live"); }
   else { modeEl.textContent = "事前に処理したデータ"; }
 
-  const brandNames = [...new Set(events.map((e) => brandOf(e.brand_cd).display_name || e.brand_name).filter(Boolean))];
+  const brandNames = [...new Set(events.map(brandHtml).filter(Boolean))];
   const totalCount = events.reduce((n, e) => n + (e.count || 0), 0);
   $("h-brand").innerHTML = brandNames.length
-    ? `${esc(brandNames.join("・"))}<small>${totalCount ? `計${totalCount}本` : ""}</small>`
+    ? `${brandNames.join("・")}<small>${totalCount ? `計${totalCount}本` : ""}</small>`
     : "銘柄 要確認";
   $("h-who").textContent = [vessel.vessel_name, vessel.fisher_name].filter(Boolean).join("／") || "船 要確認";
 
@@ -258,7 +268,7 @@
     {
       num: 3, icon: "hand", short: "ひと手間", title: "締め・処理（ひと手間）", html: events.length ? events.map((e) => `
       <div class="event">
-        <h3>${esc(brandOf(e.brand_cd).display_name || e.brand_name || "銘柄 要確認")}　${e.action === OTHER
+        <h3>${brandHtml(e) || "銘柄 要確認"}　${e.action === OTHER
           ? `<span class="tag check other-kind">${OTHER}（要確認）</span>` : esc(e.action || "締め方 要確認")}
           <span class="time">${fmtTime(e.time)}</span></h3>
         ${e.action === OTHER ? `<div class="quote">締め方の言葉は聞き取れませんでした。聞こえた言葉：「${esc(e.transcript || "")}」</div>` : ""}
@@ -280,7 +290,7 @@ ${events.some((e) => coolingChart(e)) ? `
       num: 4, icon: "fish", short: "魚", title: "魚そのもの", html: events.map((e) => {
         const b = brandOf(e.brand_cd);
         return `<div class="event"><dl>
-          <dt>銘柄</dt><dd>${esc(b.display_name || e.brand_name) || UNSET}<span class="muted buyer-only">（銘柄CD ${esc(e.brand_cd)}）</span></dd>
+          <dt>銘柄</dt><dd>${brandHtml(e) || UNSET}${e.brand_cd ? `<span class="muted buyer-only">（銘柄CD ${esc(e.brand_cd)}）</span>` : ""}</dd>
           <dt>本数</dt><dd>${e.count != null ? esc(e.count) + "本" : '<span class="tag check">要確認</span>'}</dd>
           <dt>旬</dt><dd>${esc(b.peak_months) || UNSET}<span class="muted">（石川県の水揚げが多い月）</span></dd>
         </dl></div>`;
