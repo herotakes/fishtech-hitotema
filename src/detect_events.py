@@ -27,13 +27,16 @@ from pathlib import Path
 # type: start（記録開始）/ kill（締め方）/ end（終わり）
 # patterns: ひらがなの読みにそろえた文字に対する正規表現（濁点の「じ」は「し」に、「ー」は消してから比べる）
 # fuzzy:    似ている言葉も拾う読み（短い言葉は取り違えが増えるので、5文字以上だけ）
+# at_end_patterns: 文の最後（後ろが句読点だけ、または発話の最後）にあるときだけ拾う読み
+#   「以上」「以上です」は「異常はない」「それ以上は」「以上の」にも出てくるため。文の最後の「異常」も拾う（「以上」の書き間違いがあるため）
 KEYWORDS = [
     {"type": "start", "kind": "記録開始", "patterns": [r"きろく(かいし|すたあと|すたと|はしめ)", r"ろくがかいし"],
      "fuzzy": ["きろくかいし"]},
     {"type": "kill", "kind": "神経締め", "patterns": [r"しんけい?しめ", r"しんけいぬき"], "fuzzy": ["しんけいしめ"]},
     {"type": "kill", "kind": "血抜き", "patterns": [r"ちぬき"], "fuzzy": []},
     {"type": "kill", "kind": "活け締め", "patterns": [r"い[けき]しめ"], "fuzzy": []},
-    {"type": "end", "kind": "終わり", "patterns": [r"おわり", r"しゅうりょう", r"おしまい"], "fuzzy": []},
+    {"type": "end", "kind": "終わり", "patterns": [r"おわり", r"しゅうりょう", r"おしまい"], "fuzzy": [],
+     "at_end_patterns": [r"いしょう(です)?"]},
 ]
 FUZZY_MIN_RATIO = 0.8      # 似ている度合い（1.0 で完全一致）
 MERGE_SECONDS = 3.0        # 同じ種類が何秒以内に続いたら1つにまとめるか（言い直し・繰り返し）
@@ -107,6 +110,16 @@ def char_times(segment: dict) -> tuple[str, list[tuple[float, float]]]:
 
 # ---- 探す ----
 
+def at_sentence_end(r: Reading, text: str, b: int) -> bool:
+    """読みの b 文字目より後ろ、その文の区切り（。！？改行、または発話の最後）までに読みの文字が無いか"""
+    if b >= len(r.reading):
+        return True
+    m = _SENTENCE_END.search(text, r.origin[b - 1][1])
+    s_end = m.start() if m else len(text)
+    # 同じかたまり（例：ひらがなの「いじょうは」）の続きは、元の文字の始まりが区切りより前になるので通らない
+    return all(r.origin[i][0] >= s_end for i in range(b, len(r.reading)))
+
+
 def find_in_segment(segment: dict) -> list[dict]:
     text, times = char_times(segment)
     if not text.strip():
@@ -140,6 +153,10 @@ def find_in_segment(segment: dict) -> list[dict]:
         for pat in kw["patterns"]:
             for m in re.finditer(pat, r.reading):
                 add(kw, m.start(), m.end(), "exact")
+        for pat in kw.get("at_end_patterns", []):
+            for m in re.finditer(pat, r.reading):
+                if at_sentence_end(r, text, m.end()):
+                    add(kw, m.start(), m.end(), "exact")
 
     for kw in KEYWORDS:
         for target in kw["fuzzy"]:

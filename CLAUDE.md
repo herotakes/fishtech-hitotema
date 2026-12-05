@@ -122,7 +122,7 @@
 `python src/run_step1.py <動画のパス>` で 1→2→3 を通しで実行する。出力は `output/<動画名>/`（コミットしない）。使い方と出力の形は README を参照。
 - `src/extract.py`：ffmpeg で音声（16kHz・モノラルの wav）とコマ（1秒ごとの jpg）を取り出す。コマのファイル名はそのコマの実際の秒数（`frames/t0009.00.jpg`）。録画の開始時刻（ファイル名の日時 → 動画の撮影情報 → 更新時刻−長さ）も `video.json` に残す
 - `src/transcribe.py`：faster-whisper（既定 small、足りなければ `--model medium`）で日本語の文字起こし。単語ごとの秒数も残す（Whisper が続けて話した言葉を1つの発話にまとめるため）
-- `src/detect_events.py`：文字をひらがなの読み（pykakasi）にそろえて「記録開始」「神経締め」「血抜き」「活け締め」「終わり」を探し、`events.json` に書く。似ているだけの言葉・見つからない項目は要確認として残す
+- `src/detect_events.py`：文字をひらがなの読み（pykakasi）にそろえて「記録開始」「神経締め」「血抜き」「活け締め」「終わり」（「以上」「以上です」は文の最後のときだけ）を探し、`events.json` に書く。似ているだけの言葉・見つからない項目は要確認として残す
 - 試し撮りが無いときは `python src/make_test_video.py` で読み上げ音声の入ったテスト動画を作る
 
 ### 動画からの処理 4〜8（src/process_video.py）
