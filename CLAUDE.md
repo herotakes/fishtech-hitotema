@@ -3,6 +3,8 @@
 リポジトリ名：`fishtech-hitotema`（GitHub Pages のアドレス `https://<GitHubのユーザー名>.github.io/fishtech-hitotema/` が QR コードに入る。印刷後に名前を変えると QR が使えなくなるので変更しない）
 
 ## このプロジェクトについて
+アプリ名：send鮮度（リポジトリ名・URL・フォルダ名は fishtech-hitotema のまま。タブの「ひと手間」は漁師の作業の呼び名で、アプリ名ではない）
+
 石川県の Fish×Tech ハッカソン（2026年12月）向けのデモを作る。
 テーマは「漁師のひと手間を、鮮度の根拠として仲卸・お店に届ける」。
 
@@ -182,7 +184,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 - **docs/ の HTML・CSS・JS を変えたら、`python src/bump_version.py` でバージョンを1つ上げる**。確認用のURLは末尾に `&v=N` を付けて伝える（例：`record.html?id=latest&v=N`）
 - 箱のQRのアドレス（`record.html?id=latest`）にはバージョンを付けない（印刷後に変えられないため）
 - JSON は読むたびに時刻を付けて取り直すので、データだけ変えたときはバージョンを上げなくてよい
-- 画面の一番下に「画面 vN」と出るので、古いページかどうかはそこで確かめる
+- 画面の一番下に「send鮮度 画面 vN」と出るので、古いページかどうかはそこで確かめる
 - ローカルで確かめるときは `python src/serve.py` を起動する（どのフォルダから実行しても docs/ を公開する。GitHub Pages と同じく docs/ が一番上になる）。`python -m http.server` をリポジトリの一番上で起動すると、画面のアドレスが404になるので使わない
 
 記録の画面（record.html）：

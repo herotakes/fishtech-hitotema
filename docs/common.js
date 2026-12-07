@@ -61,7 +61,7 @@ window.H = (() => {
     if (!VERSION) return;
     const f = document.createElement("footer");
     f.className = "ver";
-    f.textContent = `画面 v${VERSION}`;
+    f.textContent = `send鮮度 画面 v${VERSION}`;
     document.body.appendChild(f);
   });
 

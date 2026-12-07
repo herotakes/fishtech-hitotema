@@ -1,5 +1,5 @@
 /**
- * Hero takes デモ：評価（あんやと・指名・改善のヒント）を Google フォームで受け、メールで知らせる。
+ * send鮮度：評価（あんやと・指名・改善のヒント）を Google フォームで受け、メールで知らせる。
  *
  * 使い方（くわしくは README の「評価を Google フォームで受ける」）:
  *   1. デモ用の Google アカウントで Apps Script のプロジェクトを作り、このファイルの中身を貼る
@@ -13,9 +13,9 @@
  * メールアドレスはコードに書かない（スクリプト プロパティから読む）。
  */
 
-const FORM_TITLE = 'Hero takes デモ 評価';
+const FORM_TITLE = 'send鮮度 評価';
 const SITE_URL = 'https://herotakes.github.io/fishtech-hitotema/';
-const MAIL_NAME = 'Hero takes デモ';
+const MAIL_NAME = 'send鮮度';
 const FISHER_QUOTA_MIN = 10; // 今日あと送れるメールがこれ未満なら、漁師役には送らず漁協役にだけ送る
 
 // 質問（キーは docs/data/feedback_form.json の entry のキーと同じ）
