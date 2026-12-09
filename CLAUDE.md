@@ -101,6 +101,7 @@
 - `events[].fish_surface_temp_c` 締めたときの表面温度、`temp_source`（`"cen"` / `"avg"`）、`r1_avg_temp_c` 補助の R1 Avg
 - `thermal_settings` 放射率・距離の設定値 `{"emissivity", "distance_m"}`
 - `review_notes` 要確認の理由（人が確かめる）。`events[].temp_readings`・`source_images` は読み取りの元（人が確かめるため）
+- `landings` 水揚げ：締め方の言葉は無いが、魚の名前と量がある発話（例：「イワシ 30キロ」）。`[{"brand_cd", "brand_heard", "quantity", "unit", "time", "transcript", "video_time_s"}]`。`unit` は `"本"`（「匹」も）か `"kg"`（「キロ」）。それ以外の単位は聞こえたまま残して要確認（会場の合計には足さない）。温度は読まない。events には入れないので record.html の表示は変わらない
 
 ### 画面が読むデータ（GitHub Pages は docs/ しか公開しない）
 - `data/` が元データ。`python src/build_site_data.py` で `docs/data/` に書き出す（`vessels.json`、`fishing_methods.json`、銘柄マスタから画面用の列だけ取り出した `brands.json`）
@@ -139,10 +140,20 @@
     - 締めの発話から5秒（手や包丁が映り込む）と、次の発話の言い始めの直前5秒（次の魚が十字に入る）は使わない（`process_video.py` の `COOLING_SKIP_AFTER_S`・`COOLING_SKIP_BEFORE_S`）
 - 銘柄・本数（`src/ai_text.py`）：締めの発話と `other_segments` から。銘柄マスタの候補から選ばせ、マスタに無い・決めきれない・発話に数が無いものは要確認
 - 締めの言葉が1つも無いとき：全部の発話をまとめて1回の問い合わせ（`ai_text.find_fish`）で、魚の名前が出てくる最初の発話を探す。見つかれば、その言い始めを締めた時刻とみなし、`action: "その他"` の締めを1つ作る（温度の読み方は同じ）。`transcript` に聞こえた言葉、`review_notes` に「締め方の言葉が無いため『その他』として記録（要確認）」と聞こえた言葉を書く。紹介文には「締めた」と書かせない。魚の名前も無ければ止める
+- 水揚げ（`ai_text.find_landings`）：締めの文のほかに数字があるときだけ、全部の発話をまとめて1回問い合わせ、締め方の言葉が無く魚の名前と量がある発話を `landings` に入れる。同じ発話の締めと同じ魚は入れない（二重に数えない）。時刻は単語ごとの秒数で、魚の名前を言い始めた時刻
+  - 締めの言葉が無い動画：量のある発話は水揚げ、残りの発話に魚の名前があれば今までどおり「その他」。両方無ければ止める。水揚げだけのときは events が空の記録になる
+  - `--no-landings` で水揚げを探さない（今までどおり）
 - 紹介文（`src/ai_text.py`）：記録の事実だけを渡す。記録に無い数字は要確認。`text_generated`（`{"by": "ai", "model", "generated_at", "reviewed"}`）に印を残す
 - 時刻：`recording_start`（`--start` で上書き）＋動画内の秒数
 - API の呼び出しは `src/claude_client.py` にまとめ、結果を `output/temp_cache.json`・`output/ai_cache.json` に残す（同じものは二度送らない）
 - 画像からの処理（process_images.py）と共通の部分（記録の外枠・記録ID・画像の保存・書き出し）は `src/build_record.py`
+
+### 会場の合計（src/tally.py）
+`python src/tally.py <記録ID>` で記録の魚を `docs/records/tally.json`（漁獲量ダッシュボードの「今日の会場で記録された魚」が読む）に足す。`--dry-run` で書かずに見る、`--push` で tally.json だけをコミットして push、`--reset` で空にする（本番の朝に `--reset --push`）
+- 形：`{"updated_at", "records": [記録ID…], "items": [{"record_id", "vessel_id", "district", "kind": "kill" | "landing", "action", "brand_cd", "brand_heard", "quantity", "unit", "count_assumed", "time"}]}`。同じ記録IDは二度足さない
+- 締め（kind `"kill"`）は言った本数。本数が null なら「1本」として足し、`count_assumed: true`（画面は「1本（本数 要確認）」）。締め方「その他」は足さない
+- 水揚げ（kind `"landing"`）は言った量と単位のまま。キロへの換算は画面で `data/catch_mock.json` の species の `kg_per_piece`（1本あたりの目安の重さ。仮の値）を使う。species に無い魚の「本」はキロに入れない（「重さの目安なし」）
+- 締めた魚を最後に言い直すと、別のものとして足される（会場の注意書きで「締めた魚は最後に言い直さない」と案内する）
 
 ### 確認を付ける（src/certify.py）
 `python src/certify.py <記録ID>` で `confirmed_by_fisher` と `certified_by_coop` を true にする（`--fisher`／`--coop` で片方だけ、`--undo` で外す）。両方そろうと `text_generated.reviewed` も true になる。latest.json が同じ記録ならそろえて直す
@@ -209,6 +220,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 - `docs/catch_live.html?id=latest`：同じ地図に録画の記録（record.html と同じ `?id=` の決まり）を重ねる。船の `district` から金沢へ朱色の線1本（太さは量に比例させない目印）、札と点線、表に「◀ この船」
 - 数字は `data/catch_mock.json`（形：`is_mock, note, year, unit, source, hub, species[{key, label, brand_cds}], districts[{district, port, lat, lon, label_dx, label_dy, label_anchor, values}], other{label, values}`。`values.etc` は6魚種以外で「全部」の合計にだけ入る）。build_site_data.py で `docs/data/` に書き出す。県の実データを集計したら同じ形に差し替える
 - 部品は `docs/catch.js`・`docs/catch.css`（2ページで共通）
+- catch_live.html の「今日の会場で記録された魚」：`records/tally.json` を30秒ごとに読み直し、合計（キロの目安）＝締めた魚＋水揚げ、締めた割合、魚ごとの表、最近の記録3件を出す。県の数字（トン）とは混ぜない。朱色の線の太さは、その地区の会場の合計（キロ）で段階的に太くする（0→5、10kg 未満→7、50kg 未満→10、200kg 未満→14、それ以上→18）
 - 戻し方は `design/ロールバック手順.md`
 
 ## デモのモード（事前モード／ライブモード）
@@ -231,7 +243,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 
 - 待ち時間は合計で数分かかる見込み。その間はPCの画面で処理の進み具合や先に出た結果を見せられるようにする
 - 同期が来ないときの予備として、USBケーブルで動画をPCに移して同じ処理を手動で実行できるようにしておく
-- 監視は `python src/watch_inbox.py`（inbox は .env の `INBOX_DIR`、`--no-push` でリハーサル、`--once <動画>` で1本だけ）。大きさが10秒変わらず開けるようになったら `output/<動画名>/` にコピーしてから処理し、run_step1.py → process_video.py `--mode live` → switch_mode.py live `--push` を呼ぶ。失敗したら latest.json は変えない。締めの言葉が無くても魚の名前があれば「その他」で公開し、魚の名前も無い動画は公開しない。使い方は README
+- 監視は `python src/watch_inbox.py`（inbox は .env の `INBOX_DIR`、`--no-push` でリハーサル、`--once <動画>` で1本だけ）。大きさが10秒変わらず開けるようになったら `output/<動画名>/` にコピーしてから処理し、run_step1.py → process_video.py `--mode live` → tally.py → switch_mode.py live `--push`（tally.json も一緒に push）を呼ぶ。tally.py が失敗しても公開は続ける。水揚げだけの記録は latest.json を変えず、tally.py `--push` で会場の合計だけを公開する。`--no-tally`・`--no-landings` で止められる。失敗したら latest.json は変えない。締めの言葉が無くても魚の名前があれば「その他」で公開し、魚の名前も無い動画は公開しない。使い方は README
 
 ## 注意
 - このリポジトリは公開する可能性がある。APIキーは .env に置き、コミットしない

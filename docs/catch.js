@@ -1,8 +1,9 @@
 // 漁獲量ダッシュボードの地図・表・切り替え（catch.html・catch_live.html で共通）。見本は design/catch_mock.html
-// 使い方: Catch.start({ data, mark, species })
+// 使い方: const map = Catch.start({ data, mark, species }); map.setMineWidth(10)
 //   data    : data/catch_mock.json の中身
 //   mark    : 録画の記録を重ねるとき（catch_live.html）だけ。{ district: "珠洲市", lines: ["十一月幸丸（仮）", "ブリ 神経締め", "本数 要確認 12/8 09:41"] }
 //   species : 最初に選ぶ魚種の key（無ければ「全部」）
+//   戻り値の setMineWidth(w) で、この船の線の太さを変える（catch_live.html が会場の合計に合わせて段階的に太くする）
 window.Catch = (() => {
   const { esc } = H;
 
@@ -12,7 +13,7 @@ window.Catch = (() => {
   const Y = (lat) => (37.58 - lat) * 400;
   // 札の置き場所：能登半島の西の海（輪島市の名前と志賀町の名前の間）
   const TAG = { x: 6, y: 84, line: 20 };
-  const MINE_WIDTH = 7; // この船の線の太さ。県の数字と桁が違うので量には比例させない（目印）
+  const MINE_WIDTH = 7; // この船の線の太さの既定。県の数字と桁が違うので、県の量には比例させない
 
   function start({ data, mark = null, species = "all" }) {
     const SP = [["all", "全部"], ...data.species.map((s) => [s.key, s.label])];
@@ -27,6 +28,7 @@ window.Catch = (() => {
     let sp = SP.some((s) => s[0] === species) ? species : "all";
     let md = "flow";
     let sel = me ? me.district : D[0].district;
+    let mineWidth = MINE_WIDTH;
 
     const map = document.getElementById("cx-map");
     const panel = document.getElementById("cx-panel");
@@ -53,7 +55,7 @@ window.Catch = (() => {
           // 記録を重ねるときは、県の線を薄い海の色にして止める
           h += `<path class="cx-flowbg${quiet}" d="${path}" stroke-width="${(w + 6).toFixed(1)}"/><path class="cx-flow${quiet}${me ? "" : " cx-ani"}" d="${path}" stroke-width="${w.toFixed(1)}"/>`;
         });
-        if (me && me !== hub) h += `<path class="cx-flow mine cx-ani" d="${curve(me)}" stroke-width="${MINE_WIDTH}"/>`;
+        if (me && me !== hub) h += `<path class="cx-flow mine cx-ani" d="${curve(me)}" stroke-width="${mineWidth}"/>`;
         const kr = 6 + 14 * Math.sqrt(val(hub.values, sp) / mx);
         h += `<circle cx="${kx}" cy="${ky}" r="${kr.toFixed(1)}" fill="var(--warm)" stroke="var(--land)" stroke-width="2"/>`;
         D.forEach((d) => { if (d !== hub) h += `<circle cx="${X(d.lon)}" cy="${Y(d.lat)}" r="4" fill="var(--sea)"/>`; });
@@ -100,7 +102,7 @@ window.Catch = (() => {
 
     function panelDraw(vals) {
       const name = SP.find((s) => s[0] === sp)[1];
-      const mineNote = me ? `<p>朱の線は、この船の地区から金沢への<strong>目印</strong>です。太さは量を表しません（県の数字とは桁が違います）。</p>` : "";
+      const mineNote = me ? `<p>朱の線は、この船の地区から金沢への<strong>目印</strong>です。今日の会場で記録された量（キロの目安）に合わせて段階的に太くなります。県の数字とは桁が違うので、県の線の太さとは比べられません。</p>` : "";
       if (md === "flow") {
         const rows = D.map((d, i) => ({ n: d.district, v: vals[i], hub: d === hub, me: d === me })).sort((a, b) => b.v - a.v);
         const sum = rows.reduce((a, r) => a + r.v, 0), other = val(data.other.values, sp);
@@ -145,6 +147,13 @@ window.Catch = (() => {
     if (year) year.textContent = data.year;
 
     draw();
+    return {
+      setMineWidth(w) {
+        if (!me || !(w > 0) || w === mineWidth) return;
+        mineWidth = w;
+        draw();
+      },
+    };
   }
 
   return { start };

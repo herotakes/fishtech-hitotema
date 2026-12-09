@@ -5,6 +5,8 @@
     python src/watch_inbox.py --no-push             # GitHub に上げずに latest.json まで（リハーサル用）
     python src/watch_inbox.py --once <動画のパス>   # 1本だけ処理する（USB で PC に移したときの予備）
     python src/watch_inbox.py --vessel V002         # 船ID（既定は config/demo.json の live_vessel_id。無ければ V001）
+    python src/watch_inbox.py --no-tally            # 会場の合計（tally.json）に足さない（OFF にするとき）
+    python src/watch_inbox.py --no-landings         # 水揚げを探さない。今までどおり「その他」だけ（OFF にするとき）
 
 - inbox の場所は .env の INBOX_DIR（例：G:\\マイドライブ\\fish-demo\\inbox）
 - 3秒ごとに見る（Google ドライブのフォルダなので OS の通知は使わない）。対象は .mp4
@@ -14,7 +16,10 @@
   （ストリーミングのドライブは、大きさが先に見えて中身があとから降りてくることがあるため。
     コピーは元のファイル名のまま置く。ファイル名の日時が録画の開始時刻になり、出力先も output/<動画名>/ になるため）
 - inbox の動画は消したり動かしたりしない（ドライブの同期で消えてしまうため）
-- 処理は既存のスクリプトを順に呼ぶ：run_step1.py → process_video.py --mode live → switch_mode.py live <記録ID> --push
+- 処理は既存のスクリプトを順に呼ぶ：run_step1.py → process_video.py --mode live → tally.py <記録ID>
+  → switch_mode.py live <記録ID> --push（tally.json も一緒に push される）
+  tally.py が失敗しても、ログに残して latest.json の更新と push は続ける
+  水揚げだけの記録（締めも「その他」も無い）は latest.json を変えず、tally.py <記録ID> --push で会場の合計だけを公開する
   （--as-of・--cooling は付けない。確認（certify）も付けない。画面には「確認前」と出る）
 - 失敗したら latest.json は変えずに、その動画はやめて監視を続ける。子の出力は全部 output/<動画名>/watch.log に残す
 """
@@ -47,7 +52,7 @@ PREPARED_HINT = "事前モードに戻すなら：python src/switch_mode.py prep
 
 # PC の画面に出す段階（完了を除く）
 STAGES = ["動画が届きました", "同期の完了を待っています", "動画を取り込んでいます", "声を文字にしています",
-          "温度を読んでいます", "紹介文を作っています", "公開しています"]
+          "温度を読んでいます", "紹介文を作っています", "会場の合計に足しています", "公開しています"]
 
 
 class StageFailed(Exception):
@@ -273,11 +278,35 @@ def process(video: Path, args, state: dict, wait: bool) -> bool:
                 raise StageFailed(prog.current, NO_KILL_MESSAGE + "（声が聞き取れていません）")
 
             prog.stage("温度を読んでいます")
-            lines = run_child(prog, ["process_video.py", str(local.parent), "--vessel", args.vessel, "--mode", "live"],
+            pv = ["process_video.py", str(local.parent), "--vessel", args.vessel, "--mode", "live"]
+            lines = run_child(prog, pv + (["--no-landings"] if args.no_landings else []),
                               log, markers={"5. ": "紹介文を作っています"})
             record_id = record_id_from(lines)
             if not record_id:
                 raise StageFailed(prog.current, "記録ID が分かりません（docs/records/live/ に記録がありません）")
+
+            # 水揚げだけの記録（events が空）は箱のQRの先にしない（空の画面になるため）。会場の合計だけを公開する
+            landing_only = not _events_of(record_id)
+            if not args.no_tally:
+                prog.stage("会場の合計に足しています")
+                tl = ["tally.py", record_id] + (["--push"] if landing_only and not args.no_push else [])
+                try:
+                    run_child(prog, tl, log)
+                except StageFailed as e:  # 失敗しても公開は続ける
+                    say("    !! 会場の合計に足せませんでした（公開は続けます）")
+                    for line in str(e).splitlines():
+                        say(f"       {line}")
+                    log.write(f"[tally.py の失敗] {e}\n")
+            if landing_only:
+                prog.summary()
+                if args.no_tally:
+                    say(f"完了：{record_id} は水揚げだけの記録です。latest.json は変えていません"
+                        "（--no-tally のため会場の合計にも足していません）")
+                else:
+                    say(f"完了：{record_id} は水揚げだけの記録なので、会場の合計にだけ足しました（latest.json は変えていません）"
+                        + ("（--no-push のため GitHub には上げていません）" if args.no_push else "。1分ほどでダッシュボードに反映"))
+                mark(state, video, "done", record_id=record_id, landing_only=True, seconds=round(time.time() - prog.t0))
+                return True
 
             prog.stage("公開しています")
             sw = ["switch_mode.py", "live", record_id] + ([] if args.no_push else ["--push"])
@@ -311,6 +340,13 @@ def process(video: Path, args, state: dict, wait: bool) -> bool:
         say(f"   やり直すとき：python src/watch_inbox.py --once \"{video}\"")
         mark(state, video, "failed", stage=e.stage, error=str(e).splitlines()[-1] if str(e) else "")
         return False
+
+
+def _events_of(record_id: str) -> list:
+    try:
+        return json.loads((LIVE / f"{record_id}.json").read_text(encoding="utf-8")).get("events") or []
+    except (OSError, ValueError, AttributeError):
+        return [None]  # 読めなければ今までどおり switch_mode.py に任せる（そこで点検して止まる）
 
 
 def _latest_id() -> str | None:
@@ -366,6 +402,8 @@ def main() -> None:
     ap.add_argument("--once", metavar="動画", help="この動画を1本だけ処理して終わる（USB で移したときなど）")
     ap.add_argument("--vessel", default=default_vessel(), help="船ID（既定は config/demo.json の live_vessel_id。無ければ V001）")
     ap.add_argument("--no-push", action="store_true", help="GitHub に上げずに latest.json まで（リハーサル用）")
+    ap.add_argument("--no-tally", action="store_true", help="会場の合計（docs/records/tally.json）に足さない")
+    ap.add_argument("--no-landings", action="store_true", help="水揚げを探さない（process_video.py に --no-landings を渡す）")
     ap.add_argument("--settle", type=float, default=10.0, help="大きさが何秒変わらなければ同期が終わったとみなすか（既定 10）")
     args = ap.parse_args()
     try:

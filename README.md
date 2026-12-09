@@ -240,6 +240,8 @@ python src/watch_inbox.py --no-push             # リハーサル：GitHub に�
 python src/watch_inbox.py --once <動画のパス>   # 1本だけ処理する（同期が来ないとき、USB で PC に移した動画など）
 python src/watch_inbox.py --vessel V002         # 船ID（既定は config/demo.json の live_vessel_id。無ければ V001）
 python src/watch_inbox.py --settle 20           # 同期が終わったとみなすまでの秒数（既定 10）
+python src/watch_inbox.py --no-tally            # 会場の合計（tally.json）に足さない
+python src/watch_inbox.py --no-landings         # 水揚げを探さない（今までどおり「その他」だけ）
 ```
 
 **準備**：`.env` に inbox の場所を書きます（`.env.example` を参照）。
@@ -251,8 +253,8 @@ INBOX_DIR=G:\マイドライブ\fish-demo\inbox
 **何をするか**
 - 3秒ごとに inbox を見ます。起動したときにすでにある動画は処理しません。処理した動画は `output/watch_state.json` に残り、二度処理しません
 - 新しい動画が届いたら、大きさが10秒変わらず、開けるようになるのを待ちます。そのあと `output/<動画名>/` に丸ごとコピーしてから処理します（G: はストリーミングのドライブで、大きさが先に見えて中身があとから降りてくることがあるため。コピーに失敗したら、待つところに戻って3回までやり直します）
-- 処理は既存のスクリプトを順に呼びます：`run_step1.py` → `process_video.py --mode live` → `switch_mode.py live <記録ID> --push`。`--as-of`（鮮度時計が進む）・`--cooling`・確認（certify）は付けません。画面には「確認前」と出ます
-- PC の画面に、段階（動画が届きました → 同期の完了を待っています → 動画を取り込んでいます → 声を文字にしています → 温度を読んでいます → 紹介文を作っています → 公開しています → 完了）と、段階ごとの秒数・合計を出します。文字にした発話・見つかった締め・読めた温度・要確認は、分かったところですぐ出します
+- 処理は既存のスクリプトを順に呼びます：`run_step1.py` → `process_video.py --mode live` → `tally.py <記録ID>`（会場の合計に足す）→ `switch_mode.py live <記録ID> --push`（tally.json も一緒に push）。tally.py が失敗しても、ログに残して公開は続けます。水揚げだけの記録（「イワシ 30キロ」だけなど）は latest.json を変えず、`tally.py <記録ID> --push` で会場の合計だけを公開します。`--as-of`（鮮度時計が進む）・`--cooling`・確認（certify）は付けません。画面には「確認前」と出ます
+- PC の画面に、段階（動画が届きました → 同期の完了を待っています → 動画を取り込んでいます → 声を文字にしています → 温度を読んでいます → 紹介文を作っています → 会場の合計に足しています → 公開しています → 完了）と、段階ごとの秒数・合計を出します。文字にした発話・見つかった締め・読めた温度・要確認は、分かったところですぐ出します
 - 1本ずつ順番に処理します。inbox の動画は消したり動かしたりしません
 - 子の出力は全部 `output/<動画名>/watch.log` に残ります
 
@@ -260,7 +262,7 @@ INBOX_DIR=G:\マイドライブ\fish-demo\inbox
 1. `python src/watch_inbox.py --no-push` で監視を始める
 2. スマホで画面録画 → FolderSync で同期（手動同期でよい）
 3. PC の画面で「完了」まで進むか、かかった秒数を見る。`python src/serve.py` を起動して `http://localhost:8000/record.html?id=latest` で確かめる
-4. 終わったら `python src/switch_mode.py prepared` で事前モードに戻す
+4. 終わったら `python src/switch_mode.py prepared` で事前モードに戻す。会場の合計も `python src/tally.py --reset` で空にする
 
 **失敗したとき**
 - どの段階で失敗したか・エラーの要点が出て、その動画はやめて監視を続けます。latest.json は変えません
@@ -333,6 +335,24 @@ INBOX_DIR=G:\マイドライブ\fish-demo\inbox
 - 県の実データに差し替えるときは、同じ形の JSON を作って `data/catch_mock.json` を置き換え、`is_mock` を `false` にする（「モック・仮の数字」の札が消える）
 - 船を地図に載せるには、船台帳 `data/vessels.json` の `district` に地区の名前（catch_mock.json の `district` と同じ書き方）を入れる。合わない名前だと build_site_data.py が止まる
 - 戻し方は `design/ロールバック手順.md`
+
+### 今日の会場で記録された魚（tally.py）
+
+catch_live.html の「今日の会場で記録された魚」は `docs/records/tally.json` を30秒ごとに読み直します。ライブモードでは watch_inbox.py が自動で足して push します。
+
+```
+python src/tally.py --reset --push               # 本番の朝：会場の合計を空にして公開する
+python src/tally.py R20261212-V001-03            # 手動で足す（USB で移した動画を --once で処理したときなどは自動で足される）
+python src/tally.py R20261212-V001-03 --dry-run  # 書かずに、足すものを見る
+python src/tally.py R20261212-V001-03 --push     # 足して、tally.json だけをコミットして push する
+```
+
+- 声の言い方：締める魚は「ブリ 3本 神経締め」（今までどおり）。締めない魚は「イワシ 30キロ」「アジ 20本」のように魚の名前と量だけ（締め方の言葉が無いものを「水揚げ」として記録する）
+- 量の単位は「本」と「キロ」だけ（「匹」は「本」として数える）。それ以外の単位や量が無いものは要確認にして、合計には足さない
+- 締めで本数を言わなかったものは「1本」として足す（画面は「1本（本数 要確認）」）
+- 締めた魚を最後に言い直すと二重に数えるので、会場で「締めた魚は最後に言い直さない」と案内する
+- キロは目安（「本」は `data/catch_mock.json` の species の `kg_per_piece` でキロにする。species に無い魚の「本」はキロに入れない）
+- 同じ記録は二度足さない
 
 ## QR を作る（make_qr.py）
 

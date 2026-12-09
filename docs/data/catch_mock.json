@@ -1,6 +1,6 @@
 {
   "is_mock": true,
-  "note": "モック・仮の数字です。実際の水揚げ量ではありません。values の etc は6魚種以外の魚で、「全部」の合計にだけ入ります。",
+  "note": "モック・仮の数字です。実際の水揚げ量ではありません。values の etc は6魚種以外の魚で、「全部」の合計にだけ入ります。species の kg_per_piece は1本あたりの目安の重さ（仮の値）で、会場の合計を「本」からキロにするのに使います。",
   "year": 2025,
   "unit": "t",
   "source": "石川県オープンデータ「石川県水揚げデータ」（作成：石川県漁協）",
@@ -14,42 +14,48 @@
         "23410",
         "23420",
         "23430"
-      ]
+      ],
+      "kg_per_piece": 6
     },
     {
       "key": "sawara",
       "label": "サワラ",
       "brand_cds": [
         "36700"
-      ]
+      ],
+      "kg_per_piece": 3
     },
     {
       "key": "iwashi",
       "label": "マイワシ",
       "brand_cds": [
         "5400"
-      ]
+      ],
+      "kg_per_piece": 0.1
     },
     {
       "key": "ika",
       "label": "スルメイカ",
       "brand_cds": [
         "62100"
-      ]
+      ],
+      "kg_per_piece": 0.3
     },
     {
       "key": "beni",
       "label": "ベニズワイ",
       "brand_cds": [
         "80200"
-      ]
+      ],
+      "kg_per_piece": 0.5
     },
     {
       "key": "ebi",
       "label": "アマエビ",
       "brand_cds": [
         "77800"
-      ]
+      ],
+      "kg_per_piece": 0.02
     }
   ],
   "districts": [
