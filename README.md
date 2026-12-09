@@ -320,6 +320,20 @@ INBOX_DIR=G:\マイドライブ\fish-demo\inbox
 - 一般の Google アカウントで送れるメールは1日約100通です。残りが10通未満になったら漁師役には送らず、漁協役にだけ送ります（実行ログに送った数と残りが出ます）
 - 画面からはフォームに直接送るので、届いたかどうかは画面では分かりません（表示は「送りました」）。届いたかはスプレッドシートで確かめます
 
+## 漁獲量ダッシュボード（Touch 用）
+
+県の水揚げの地図（地区ごとの量、金沢へ集まる流れ）に、録画から作った1箱の記録を重ねるページです。見た目は `design/catch_mock.html`。
+
+- `catch.html`：固定の数字だけ（今は「モック・仮の数字」）
+- `catch_live.html?id=latest`：同じ地図に `records/latest.json` を重ねる（`?id=<記録ID>` で `records/prepared/` の記録も読める）。ライブで push したら、開き直すだけで新しい記録になる
+
+ローカルで見るときは `python src/serve.py` を起動して、`http://localhost:8000/catch.html?v=N` と `http://localhost:8000/catch_live.html?id=latest&v=N` を開きます（N は画面の一番下の「send鮮度 画面 vN」）。
+
+- 数字は `data/catch_mock.json`。直したら `python src/build_site_data.py` で `docs/data/` に書き出す
+- 県の実データに差し替えるときは、同じ形の JSON を作って `data/catch_mock.json` を置き換え、`is_mock` を `false` にする（「モック・仮の数字」の札が消える）
+- 船を地図に載せるには、船台帳 `data/vessels.json` の `district` に地区の名前（catch_mock.json の `district` と同じ書き方）を入れる。合わない名前だと build_site_data.py が止まる
+- 戻し方は `design/ロールバック手順.md`
+
 ## QR を作る（make_qr.py）
 
 ```

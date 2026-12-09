@@ -1,0 +1,79 @@
+/* 漁獲量ダッシュボード（catch.html・catch_live.html）の見た目。見本は design/catch_mock.html
+   色は common.css の変数を使う。足りない陸と海の地の色だけここで決める */
+:root { --land: #fbf8f1; --seaf: #dcebee; }
+* { min-width: 0; }
+body { overflow-x: clip; }
+
+.cx-head { background: var(--sea); color: #fff; padding: 20px max(4vw, 16px) 18px; }
+.cx-head h1 { font-size: clamp(22px, 3.4vw, 34px); line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+.cx-head p { margin: 0; font-size: 14px; opacity: .85; }
+.cx-mock { display: inline-block; background: #fff; color: var(--warm); font-weight: 700; font-size: 13px; line-height: 1.6;
+  padding: 1px 8px; border-radius: 4px; margin-left: 6px; vertical-align: 3px; }
+.cx-head a { color: #fff; }
+.cx-head .cx-nav { margin-top: 8px; font-size: 14px; opacity: 1; }
+
+.cx-ctl { padding: 14px max(4vw, 16px) 0; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.cx-grp { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-grp button { font: inherit; font-size: 15px; min-height: 44px; padding: 6px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.cx-grp button[aria-pressed=true] { background: var(--sea); border-color: var(--sea); color: #fff; font-weight: 700; }
+.cx-grp button:focus-visible { outline: 3px solid var(--warm); outline-offset: 2px; }
+.cx-md button { border-radius: 8px; }
+
+.cx-wrap { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; padding: 14px max(4vw, 16px); max-width: 1240px; }
+.cx-fig { position: relative; background: var(--seaf); border-radius: 12px; overflow: hidden; aspect-ratio: 460 / 600; max-height: 78vh; }
+.cx-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cx-panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.cx-panel h2 { font-size: 18px; margin: 0 0 4px; color: var(--sea); }
+.cx-panel .cx-lead { font-size: 13px; color: var(--sub); margin: 0 0 12px; }
+.cx-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 5.2em; gap: 8px; align-items: center; font-size: 14px; padding: 4px 0; }
+.cx-row .cx-bar { height: 14px; border-radius: 3px; background: var(--sea); }
+.cx-row.hub .cx-bar { background: var(--warm); }
+.cx-row .cx-n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cx-row.sel { font-weight: 700; }
+.cx-row.me { font-weight: 700; }
+.cx-me { display: block; font-size: 11px; color: var(--warm); font-weight: 700; line-height: 1.2; }
+.cx-total { margin: 12px 0 0; font-size: 14px; }
+.cx-total b { font-size: 26px; color: var(--warm); font-variant-numeric: tabular-nums; }
+.cx-cau { font-size: 13px; color: var(--sub); background: var(--card); border-left: 4px solid var(--warm); border-radius: 6px; padding: 8px 12px; margin: 12px 0 0; }
+.cx-cau p { margin: 0; }
+.cx-cau p + p { margin-top: 4px; }
+
+.cx-fisher { margin: 0 max(4vw, 16px) 8px; max-width: 1240px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.cx-fisher h2 { font-size: 18px; margin: 0 0 6px; }
+.cx-fisher p { margin: 0 0 8px; font-size: 15px; }
+.cx-btn { display: inline-block; background: var(--warm); color: #fff; font-weight: 700; padding: 10px 16px; border-radius: 8px; text-decoration: none; }
+.cx-sub { margin-left: 12px; font-size: 14px; }
+.cx-foot { font-size: 12px; color: var(--sub); padding: 8px max(4vw, 16px) 16px; max-width: 1240px; }
+
+/* いま撮った記録（catch_live.html） */
+.cx-rec { margin: 14px max(4vw, 16px) 0; max-width: 1240px; background: var(--card); border: 2px solid var(--warm); border-radius: 12px; padding: 14px 16px; }
+.cx-rec h2 { font-size: 17px; margin: 0 0 8px; color: var(--warm); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.cx-rec .cx-mode { font-size: 12px; font-weight: 400; color: #fff; background: var(--sub); border-radius: 4px; padding: 0 8px; }
+.cx-rec .cx-mode.live { background: var(--warm); }
+.cx-rec dl { grid-template-columns: 5.5em 1fr; font-size: 14px; margin-bottom: 10px; }
+.cx-heard { font-size: max(.85em, 12px); color: var(--sub); }
+
+/* 地図（SVG） */
+.cx-lbl { font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--land); stroke-width: 4px; stroke-linejoin: round; }
+.cx-lbl.big { font-size: 15px; font-weight: 700; }
+.cx-flow { fill: none; stroke: var(--warm); stroke-linecap: round; opacity: .9; }
+.cx-flowbg { fill: none; stroke: var(--warm); opacity: .18; stroke-linecap: round; }
+.cx-flow.quiet { stroke: var(--sea); opacity: .22; }
+.cx-flowbg.quiet { stroke: var(--sea); opacity: .08; }
+.cx-ani { stroke-dasharray: 2 10; animation: cx-run 1.2s linear infinite; }
+.cx-flow.mine { opacity: 1; }
+@keyframes cx-run { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .cx-ani { animation: none; stroke-dasharray: none; } }
+.cx-dot { cursor: pointer; }
+.cx-dot:focus-visible { outline: none; stroke: var(--warm); stroke-width: 3; }
+.cx-ring { fill: none; stroke: var(--warm); stroke-width: 3; }
+.cx-tag rect { fill: var(--card); stroke: var(--warm); stroke-width: 2; }
+.cx-tag .t1 { font-size: 16px; font-weight: 700; fill: var(--warm); }
+.cx-tag .t2 { font-size: 14px; fill: var(--ink); }
+.cx-lead-line { stroke: var(--warm); stroke-width: 2; stroke-dasharray: 4 4; fill: none; }
+
+@media (max-width: 760px) {
+  .cx-wrap { grid-template-columns: minmax(0, 1fr); }
+  .cx-fig { max-height: none; }
+}

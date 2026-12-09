@@ -19,6 +19,7 @@
     },
     "home_port": "石金港（仮）",
     "coop_branch": "石金支所（仮）",
+    "district": "珠洲市",
     "fishing_method_cds": [
       "100"
     ],
@@ -49,6 +50,7 @@
     },
     "home_port": "△△港（仮）",
     "coop_branch": "△△支所（仮）",
+    "district": null,
     "fishing_method_cds": [
       "200",
       "300"
