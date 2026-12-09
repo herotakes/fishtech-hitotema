@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>漁獲量ダッシュボード（モック）</title>
+<meta name="claude:search" content="石川県の地図に地区ごとの水揚げ量を描いたダッシュボードの見た目の試作です。魚種を選ぶと、各地区から金沢へ集まる流れが量に応じた太さの線で動き、地区ごとの円に切り替えると、その地区の魚種トップ5が棒グラフで出ます。数字はすべて仮です。">
+<style>
+/* VOICE: 新聞の図解デスク。落ち着いて、数字が主役
+   IDEA: 漁協の事務所に貼る「県の水揚げ地図」
+   PICTURE: 石川県の地図に、地区から金沢へ流れ込む線（太さ＝量）
+   COLOUR and TYPE: send鮮度の海の色 #0f4c5c と朱 #b5482b、生成りの地。Noto Sans JP
+   LAYOUT: 上に見出しと切り替え、左に地図、右に表、下に注意と漁師への導線 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f1ea,#0e1a1f);--card:light-dark(#fff,#15252b);--ink:light-dark(#1d2a33,#e8eef0);--sub:light-dark(#5b6870,#9fb0b6);
+--line:light-dark(#e2ddd2,#2a3c43);--sea:light-dark(#0f4c5c,#7cc4d4);--seaf:light-dark(#dcebee,#10303a);--land:light-dark(#fbf8f1,#1d2d33);
+--warm:light-dark(#b5482b,#f08a6c);--flow:light-dark(#b5482b,#f08a6c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;overflow-x:clip}
+header{background:#0f4c5c;color:#fff;padding:20px max(4vw,16px) 18px}
+header h1{font-size:clamp(22px,3.4vw,34px);line-height:1.2;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;font-size:14px;opacity:.85}
+.mock{display:inline-block;background:#fff;color:#b5482b;font-weight:700;font-size:13px;padding:1px 8px;border-radius:4px;margin-left:6px;vertical-align:3px}
+.ctl{padding:14px max(4vw,16px) 0;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.grp{display:flex;flex-wrap:wrap;gap:6px}
+.grp button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.grp button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:var(--bg);font-weight:700}
+.grp button:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.mode button{border-radius:8px}
+.wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:14px max(4vw,16px);max-width:1240px}
+.fig{position:relative;background:var(--seaf);border-radius:12px;overflow:hidden;aspect-ratio:460/600;max-height:78vh}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h2{font-size:18px;margin:0 0 4px;color:var(--sea)}
+.panel .lead{font-size:13px;color:var(--sub);margin:0 0 12px}
+.row{display:grid;grid-template-columns:6.5em minmax(0,1fr) 5.2em;gap:8px;align-items:center;font-size:14px;padding:4px 0;cursor:default}
+.row .bar{height:14px;border-radius:3px;background:var(--sea)}
+.row.k .bar{background:var(--warm)}
+.row .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row.sel{font-weight:700}
+.total{margin:12px 0 0;font-size:14px}
+.total b{font-size:26px;color:var(--warm);font-variant-numeric:tabular-nums}
+.cau{font-size:13px;color:var(--sub);background:var(--card);border-left:4px solid var(--warm);border-radius:6px;padding:8px 12px;margin:12px 0 0}
+.fisher{margin:0 max(4vw,16px) 8px;max-width:1240px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.fisher h2{font-size:18px;margin:0 0 6px}
+.fisher p{margin:0 0 8px;font-size:15px}
+.fisher a{display:inline-block;background:var(--warm);color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none}
+footer{font-size:12px;color:var(--sub);padding:8px max(4vw,16px) 24px}
+.lbl{font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:4px;stroke-linejoin:round}
+.lbl.big{font-size:15px;font-weight:700}
+.flow{fill:none;stroke:var(--flow);stroke-linecap:round;opacity:.9}
+.flowbg{fill:none;stroke:var(--flow);opacity:.18;stroke-linecap:round}
+.ani{stroke-dasharray:2 10;animation:run 1.2s linear infinite}
+@keyframes run{to{stroke-dashoffset:-12}}
+@media (prefers-reduced-motion:reduce){.ani{animation:none;stroke-dasharray:none}}
+.dot{cursor:pointer}
+.dot:focus-visible{outline:none;stroke:var(--warm);stroke-width:3}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}.fig{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>石川の魚は、どこで揚がり、金沢へ集まるか<span class="mock">モック・仮の数字</span></h1>
+  <p>県の水揚げデータ（地区ごと・月ごとの合計）を地図にしたイメージ。2025年</p>
+</header>
+
+<div class="ctl">
+  <div class="grp" id="sp" role="group" aria-label="魚種"></div>
+  <div class="grp mode" id="md" role="group" aria-label="表示">
+    <button data-m="flow" aria-pressed="true">金沢へ集まる</button>
+    <button data-m="dist" aria-pressed="false">地区ごと</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="fig"><svg id="map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図"></svg></div>
+  <div class="panel" id="panel"></div>
+</div>
+
+<section class="fisher">
+  <h2>この地図に、漁師の名前はありません</h2>
+  <p>県の数字は「月ごと・地区ごと」の合計です。どの船が、どんな手間をかけた魚なのかは入っていません。send鮮度は、そこに「1箱ごと・漁師ごと」の記録を足します。</p>
+  <a href="https://herotakes.github.io/fishtech-hitotema/record.html?id=latest">漁師の1箱を見る</a>
+</section>
+
+<footer>
+  出典（本番）：石川県オープンデータ「石川県水揚げデータ」（作成：石川県漁協）。このモックの数字はすべて仮で、実際の水揚げ量ではありません。地図の輪郭は簡略化したイメージです。<br>
+  「その他」の地区（地区が分からない分）は地図に置かず、表の外に数字だけを出します。
+</footer>
+
+<script>
+{
+const SP=[["all","全部"],["buri","ブリ類"],["sawara","サワラ"],["iwashi","マイワシ"],["ika","スルメイカ"],["beni","ベニズワイ"],["ebi","アマエビ"]];
+// 仮の数字（t）。地区・代表漁港・おおよその緯度経度
+const D=[
+ {n:"輪島市",p:"輪島港",lat:37.400,lon:136.900,ax:-8,ay:-12,a:"end",v:{buri:420,sawara:90,iwashi:300,ika:2100,beni:60,ebi:40,etc:900}},
+ {n:"珠洲市",p:"蛸島漁港",lat:37.440,lon:137.300,ax:-6,ay:-12,a:"end",v:{buri:820,sawara:160,iwashi:1500,ika:180,beni:30,ebi:10,etc:700}},
+ {n:"能登町",p:"小木港",lat:37.300,lon:137.220,ax:10,ay:16,a:"start",v:{buri:760,sawara:140,iwashi:900,ika:1600,beni:20,ebi:10,etc:600}},
+ {n:"七尾市",p:"七尾港",lat:37.050,lon:136.970,ax:10,ay:16,a:"start",v:{buri:980,sawara:380,iwashi:5200,ika:120,beni:10,ebi:20,etc:1400}},
+ {n:"志賀町",p:"福浦港",lat:37.100,lon:136.720,ax:-10,ay:4,a:"end",v:{buri:300,sawara:120,iwashi:600,ika:90,beni:10,ebi:30,etc:400}},
+ {n:"羽咋市",p:"滝漁港",lat:36.900,lon:136.760,ax:-10,ay:4,a:"end",v:{buri:120,sawara:60,iwashi:200,ika:20,beni:0,ebi:10,etc:150}},
+ {n:"宝達志水町",p:"今浜",lat:36.820,lon:136.740,ax:-10,ay:6,a:"end",v:{buri:20,sawara:10,iwashi:30,ika:0,beni:0,ebi:0,etc:40}},
+ {n:"かほく市",p:"宇ノ気",lat:36.730,lon:136.690,ax:-10,ay:6,a:"end",v:{buri:30,sawara:20,iwashi:40,ika:0,beni:0,ebi:0,etc:60}},
+ {n:"金沢市",p:"金沢港",lat:36.610,lon:136.600,ax:-14,ay:4,a:"end",k:1,v:{buri:520,sawara:260,iwashi:1100,ika:1900,beni:700,ebi:420,etc:1500}},
+ {n:"白山市",p:"美川漁港",lat:36.490,lon:136.480,ax:-10,ay:6,a:"end",v:{buri:60,sawara:40,iwashi:120,ika:10,beni:0,ebi:10,etc:120}},
+ {n:"小松市",p:"安宅漁港",lat:36.420,lon:136.420,ax:-10,ay:6,a:"end",v:{buri:90,sawara:50,iwashi:160,ika:10,beni:0,ebi:20,etc:180}},
+ {n:"加賀市",p:"橋立漁港",lat:36.330,lon:136.310,ax:-6,ay:18,a:"end",v:{buri:260,sawara:110,iwashi:420,ika:80,beni:240,ebi:380,etc:900}}
+];
+const OTHER={buri:40,sawara:20,iwashi:90,ika:30,beni:10,ebi:10,etc:120};
+// 石川県の輪郭（簡略化）
+const OUT=[[136.27,36.25],[136.33,36.32],[136.42,36.41],[136.50,36.50],[136.60,36.61],[136.66,36.69],[136.70,36.78],[136.73,36.86],[136.76,36.93],[136.73,37.02],[136.71,37.12],[136.69,37.21],[136.72,37.30],[136.79,37.37],[136.90,37.40],[137.02,37.44],[137.14,37.47],[137.26,37.50],[137.36,37.53],[137.34,37.44],[137.27,37.37],[137.22,37.30],[137.13,37.26],[137.05,37.22],[136.96,37.20],[136.92,37.13],[136.97,37.08],[137.02,37.03],[136.98,36.97],[136.90,36.88],[136.84,36.78],[136.80,36.66],[136.79,36.52],[136.76,36.40],[136.80,36.26],[136.78,36.12],[136.68,36.06],[136.56,36.15],[136.44,36.21]];
+const X=lon=>(lon-136.08)*0.8*400, Y=lat=>(37.58-lat)*400;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val=(v,s)=>s==="all"?Object.values(v).reduce((a,b)=>a+b,0):(v[s]||0);
+const fmt=t=>t>=1000?(t/1000).toFixed(1).replace(/\.0$/,"")+"千t":t+"t";
+let sp="all",md="flow",sel="輪島市";
+const K=D.find(d=>d.k), kx=X(K.lon), ky=Y(K.lat);
+const map=document.getElementById("map"),panel=document.getElementById("panel");
+
+function draw(){
+  const vals=D.map(d=>val(d.v,sp)), mx=Math.max(...vals,1);
+  let h=`<polygon points="${OUT.map(([a,b])=>X(a).toFixed(1)+","+Y(b).toFixed(1)).join(" ")}" fill="var(--land)" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>`;
+  if(md==="flow"){
+    D.forEach((d,i)=>{ if(d.k||!vals[i])return;
+      const x=X(d.lon),y=Y(d.lat),dx=kx-x,dy=ky-y,L=Math.hypot(dx,dy);
+      let px=-dy/L,py=dx/L; if(px>0){px=-px;py=-py}
+      const cx=(x+kx)/2+px*L*.22,cy=(y+ky)/2+py*L*.22,w=Math.max(1.5,24*vals[i]/mx);
+      const path=`M${x.toFixed(1)},${y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${kx},${ky}`;
+      h+=`<path class="flowbg" d="${path}" stroke-width="${(w+6).toFixed(1)}"/><path class="flow ani" d="${path}" stroke-width="${w.toFixed(1)}"/>`;
+    });
+    const kr=6+14*Math.sqrt(val(K.v,sp)/mx);
+    h+=`<circle cx="${kx}" cy="${ky}" r="${kr.toFixed(1)}" fill="var(--warm)" stroke="var(--land)" stroke-width="2"/>`;
+    D.forEach((d,i)=>{ if(d.k)return; h+=`<circle cx="${X(d.lon)}" cy="${Y(d.lat)}" r="4" fill="var(--sea)"/>`; });
+  }else{
+    D.forEach((d,i)=>{ const r=4+30*Math.sqrt(vals[i]/mx);
+      h+=`<circle class="dot" tabindex="0" data-n="${esc(d.n)}" cx="${X(d.lon)}" cy="${Y(d.lat)}" r="${r.toFixed(1)}" fill="${d.n===sel?"var(--warm)":"var(--sea)"}" fill-opacity=".78" stroke="var(--land)" stroke-width="1.5"><title>${esc(d.n)} ${fmt(vals[i])}</title></circle>`; });
+  }
+  D.forEach((d,i)=>{ h+=`<text class="lbl${d.k?" big":""}" x="${X(d.lon)+d.ax}" y="${Y(d.lat)+d.ay}" text-anchor="${d.a}">${esc(d.n)}</text>`; });
+  if(md==="flow")h+=`<text class="lbl" x="${kx+16}" y="${ky+22}">金沢市場へ</text>`;
+  map.innerHTML=h;
+  map.querySelectorAll(".dot").forEach(c=>{const f=()=>{sel=c.dataset.n;draw()};c.addEventListener("click",f);c.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}})});
+  panelDraw(vals);
+}
+function bars(rows,mx,hl){return rows.map(r=>`<div class="row${r.k?" k":""}${r.s?" sel":""}"><span>${esc(r.n)}</span><div class="bar" style="width:${(100*r.v/mx).toFixed(1)}%"></div><span class="n">${fmt(r.v)}</span></div>`).join("")}
+function panelDraw(vals){
+  const name=SP.find(s=>s[0]===sp)[1];
+  if(md==="flow"){
+    const rows=D.map((d,i)=>({n:d.n,v:vals[i],k:d.k})).sort((a,b)=>b.v-a.v);
+    const sum=rows.reduce((a,r)=>a+r.v,0);
+    panel.innerHTML=`<h2>${esc(name)}：地区ごとの水揚げ量</h2><p class="lead">線の太さは各地区の水揚げ量。金沢市は自分の地区なので円で表します。</p>${bars(rows,rows[0].v||1)}
+    <p class="total">県全体 <b>${fmt(sum+val(OTHER,sp))}</b>（うち地区が分からない分 ${fmt(val(OTHER,sp))}）</p>
+    <p class="cau"><strong>矢印は流れのイメージです。</strong>太さは各地区の水揚げ量で、金沢へ実際に運ばれた量ではありません。</p>`;
+  }else{
+    const d=D.find(x=>x.n===sel);
+    const rows=SP.filter(s=>s[0]!=="all").map(([k,n])=>({n,v:d.v[k],s:k===sp})).sort((a,b)=>b.v-a.v).slice(0,5);
+    panel.innerHTML=`<h2>${esc(d.n)}（${esc(d.p)}）</h2><p class="lead">円の大きさ＝${esc(name)}の水揚げ量。円を押すと地区が変わります。下は魚種トップ5。</p>${bars(rows,rows[0].v||1)}
+    <p class="total">${esc(name)} <b>${fmt(val(d.v,sp))}</b></p>
+    <p class="cau">代表の漁港の位置に円を置いています。地区の中の漁港ごとの量は、県のデータにはありません。</p>`;
+  }
+}
+const spEl=document.getElementById("sp");
+spEl.innerHTML=SP.map(([k,n])=>`<button data-s="${k}" aria-pressed="${k===sp}">${n}</button>`).join("");
+spEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;sp=b.dataset.s;spEl.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()});
+const mdEl=document.getElementById("md");
+mdEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;md=b.dataset.m;mdEl.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()});
+draw();
+}
+</script>
+</body>
+</html>

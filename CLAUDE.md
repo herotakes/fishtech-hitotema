@@ -68,6 +68,7 @@
   - `fishing_type` 登録上の漁業種類（文字のまま。漁CDとは別）／`launched_on` 進水年月（`YYYY-MM`）
   - `dimensions_m` 主要寸法（m）：`{"length", "breadth", "depth"}`
   - `home_port` 根拠地（県の表・漁船登録の言い方。画面でも「根拠地」と出す。`port` と違うことがある）／`coop_branch` 所属する漁協の支所
+  - `district` 県の水揚げデータの地区（例：`"珠洲市"`。分からなければ `null`）。漁獲量ダッシュボード（catch_live.html）で船の地区に印を付けるのに使う。`data/catch_mock.json` の地区に無い名前だと build_site_data.py が止まる
   - `fishing_method_cds` その船の漁法の漁CDの配列（例：`["100"]`）
   - 次の3つは県の表の項目ではなく、**漁協が聞き取って登録する項目**（船のページ vessel.html で使う）
     - `fisher_comment` 漁師のいつものひと言（記録ごとのひと言は記録の `fisher_comment`）
@@ -175,7 +176,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 - 会場ではPythonを動かさない。事前に処理したJSONを画面が読み込む
 
 ## 表示画面の要件
-画面は2つ。共通の見た目と関数は docs/common.css、docs/common.js に置く。
+画面は2つ（＋Touch 用の漁獲量ダッシュボード2ページ。後述）。共通の見た目と関数は docs/common.css、docs/common.js に置く。
 - `docs/record.html?id=latest`：箱のQRの先（記録の画面）
 - `docs/vessel.html?id=<船ID>`：船のQRの先（船名・漁師・漁港・ひと言・この船の締め方・船の登録情報・漁協がQRを発行したこと）
 
@@ -202,6 +203,13 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
      - ひと言・改善のヒントは「ひと言を書く」からフォームを開いて書く（記録IDと見る人を入れた状態で開く）
      - 評価はすべて漁協に集まり、良い評価（あんやと・指名）は漁師にも直接メールで届く。改善のヒントは漁師には送らず漁協から返す（`gas/Code.gs`。メールアドレスはスクリプト プロパティに置き、コードに書かない）
 - スマホで見やすいこと。日本語
+
+漁獲量ダッシュボード（12/12 の Touch 用。見た目は design/catch_mock.html。「県全体の数字 → 漁師の1箱」への入口）：
+- `docs/catch.html`：固定の数字。地図（手描きの SVG）・魚種と表示（「金沢へ集まる」／「地区ごと」）の切り替え・右の表。「モック・仮の数字」と必ず出す
+- `docs/catch_live.html?id=latest`：同じ地図に録画の記録（record.html と同じ `?id=` の決まり）を重ねる。船の `district` から金沢へ朱色の線1本（太さは量に比例させない目印）、札と点線、表に「◀ この船」
+- 数字は `data/catch_mock.json`（形：`is_mock, note, year, unit, source, hub, species[{key, label, brand_cds}], districts[{district, port, lat, lon, label_dx, label_dy, label_anchor, values}], other{label, values}`。`values.etc` は6魚種以外で「全部」の合計にだけ入る）。build_site_data.py で `docs/data/` に書き出す。県の実データを集計したら同じ形に差し替える
+- 部品は `docs/catch.js`・`docs/catch.css`（2ページで共通）
+- 戻し方は `design/ロールバック手順.md`
 
 ## デモのモード（事前モード／ライブモード）
 本番では、事前に処理したデータを見せる「事前モード」と、会場で撮った動画をその場で処理して見せる「ライブモード」を切り替えられるようにする。

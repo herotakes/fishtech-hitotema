@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="12">
+<meta name="apple-mobile-web-app-title" content="send鮮度">
+<meta name="application-name" content="send鮮度">
+<title>漁獲量ダッシュボード｜send鮮度</title>
+<link rel="stylesheet" href="common.css?v=12">
+<link rel="stylesheet" href="catch.css?v=12">
+</head>
+<body>
+<header class="cx-head">
+  <h1>石川の魚は、どこで揚がり、金沢へ集まるか<span class="cx-mock" id="cx-mock" hidden>モック・仮の数字</span></h1>
+  <p>県の水揚げデータ（地区ごと・月ごとの合計）を地図にしたイメージ。<span id="cx-year">2025</span>年</p>
+  <p class="cx-nav"><a id="to-live" href="catch_live.html?id=latest&v=12">いま撮った記録を重ねる →</a></p>
+</header>
+
+<div class="cx-ctl">
+  <div class="cx-grp" id="cx-sp" role="group" aria-label="魚種"></div>
+  <div class="cx-grp cx-md" id="cx-md" role="group" aria-label="表示">
+    <button type="button" data-m="flow" aria-pressed="true">金沢へ集まる</button>
+    <button type="button" data-m="dist" aria-pressed="false">地区ごと</button>
+  </div>
+</div>
+
+<div class="cx-wrap">
+  <div class="cx-fig"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図"></svg></div>
+  <div class="cx-panel" id="cx-panel"></div>
+</div>
+<div id="error" class="cx-foot"></div>
+
+<section class="cx-fisher">
+  <h2>この地図に、漁師の名前はありません</h2>
+  <p>県の数字は「月ごと・地区ごと」の合計です。どの船が、どんな手間をかけた魚なのかは入っていません。send鮮度は、そこに「1箱ごと・漁師ごと」の記録を足します。</p>
+  <a class="cx-btn" href="record.html?id=latest&v=12">漁師の1箱を見る</a>
+</section>
+
+<p class="cx-foot" id="cx-foot"></p>
+
+<script src="common.js?v=12"></script>
+<script src="catch.js?v=12"></script>
+<script>
+(async function () {
+  try {
+    const data = await H.getJson("data/catch_mock.json");
+    Catch.start({ data });
+  } catch (err) {
+    document.getElementById("error").innerHTML = `<div class="error">${H.esc(err.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

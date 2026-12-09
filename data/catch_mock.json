@@ -1,0 +1,285 @@
+{
+  "is_mock": true,
+  "note": "モック・仮の数字です。実際の水揚げ量ではありません。values の etc は6魚種以外の魚で、「全部」の合計にだけ入ります。",
+  "year": 2025,
+  "unit": "t",
+  "source": "石川県オープンデータ「石川県水揚げデータ」（作成：石川県漁協）",
+  "hub": "金沢市",
+  "species": [
+    {
+      "key": "buri",
+      "label": "ブリ類",
+      "brand_cds": [
+        "23400",
+        "23410",
+        "23420",
+        "23430"
+      ]
+    },
+    {
+      "key": "sawara",
+      "label": "サワラ",
+      "brand_cds": [
+        "36700"
+      ]
+    },
+    {
+      "key": "iwashi",
+      "label": "マイワシ",
+      "brand_cds": [
+        "5400"
+      ]
+    },
+    {
+      "key": "ika",
+      "label": "スルメイカ",
+      "brand_cds": [
+        "62100"
+      ]
+    },
+    {
+      "key": "beni",
+      "label": "ベニズワイ",
+      "brand_cds": [
+        "80200"
+      ]
+    },
+    {
+      "key": "ebi",
+      "label": "アマエビ",
+      "brand_cds": [
+        "77800"
+      ]
+    }
+  ],
+  "districts": [
+    {
+      "district": "輪島市",
+      "port": "輪島港",
+      "lat": 37.4,
+      "lon": 136.9,
+      "label_dx": -8,
+      "label_dy": -12,
+      "label_anchor": "end",
+      "values": {
+        "buri": 420,
+        "sawara": 90,
+        "iwashi": 300,
+        "ika": 2100,
+        "beni": 60,
+        "ebi": 40,
+        "etc": 900
+      }
+    },
+    {
+      "district": "珠洲市",
+      "port": "蛸島漁港",
+      "lat": 37.44,
+      "lon": 137.3,
+      "label_dx": -6,
+      "label_dy": -12,
+      "label_anchor": "end",
+      "values": {
+        "buri": 820,
+        "sawara": 160,
+        "iwashi": 1500,
+        "ika": 180,
+        "beni": 30,
+        "ebi": 10,
+        "etc": 700
+      }
+    },
+    {
+      "district": "能登町",
+      "port": "小木港",
+      "lat": 37.3,
+      "lon": 137.22,
+      "label_dx": 10,
+      "label_dy": 16,
+      "label_anchor": "start",
+      "values": {
+        "buri": 760,
+        "sawara": 140,
+        "iwashi": 900,
+        "ika": 1600,
+        "beni": 20,
+        "ebi": 10,
+        "etc": 600
+      }
+    },
+    {
+      "district": "七尾市",
+      "port": "七尾港",
+      "lat": 37.05,
+      "lon": 136.97,
+      "label_dx": 10,
+      "label_dy": 16,
+      "label_anchor": "start",
+      "values": {
+        "buri": 980,
+        "sawara": 380,
+        "iwashi": 5200,
+        "ika": 120,
+        "beni": 10,
+        "ebi": 20,
+        "etc": 1400
+      }
+    },
+    {
+      "district": "志賀町",
+      "port": "福浦港",
+      "lat": 37.1,
+      "lon": 136.72,
+      "label_dx": -10,
+      "label_dy": 4,
+      "label_anchor": "end",
+      "values": {
+        "buri": 300,
+        "sawara": 120,
+        "iwashi": 600,
+        "ika": 90,
+        "beni": 10,
+        "ebi": 30,
+        "etc": 400
+      }
+    },
+    {
+      "district": "羽咋市",
+      "port": "滝漁港",
+      "lat": 36.9,
+      "lon": 136.76,
+      "label_dx": -10,
+      "label_dy": 4,
+      "label_anchor": "end",
+      "values": {
+        "buri": 120,
+        "sawara": 60,
+        "iwashi": 200,
+        "ika": 20,
+        "beni": 0,
+        "ebi": 10,
+        "etc": 150
+      }
+    },
+    {
+      "district": "宝達志水町",
+      "port": "今浜",
+      "lat": 36.82,
+      "lon": 136.74,
+      "label_dx": -10,
+      "label_dy": 6,
+      "label_anchor": "end",
+      "values": {
+        "buri": 20,
+        "sawara": 10,
+        "iwashi": 30,
+        "ika": 0,
+        "beni": 0,
+        "ebi": 0,
+        "etc": 40
+      }
+    },
+    {
+      "district": "かほく市",
+      "port": "宇ノ気",
+      "lat": 36.73,
+      "lon": 136.69,
+      "label_dx": -10,
+      "label_dy": 6,
+      "label_anchor": "end",
+      "values": {
+        "buri": 30,
+        "sawara": 20,
+        "iwashi": 40,
+        "ika": 0,
+        "beni": 0,
+        "ebi": 0,
+        "etc": 60
+      }
+    },
+    {
+      "district": "金沢市",
+      "port": "金沢港",
+      "lat": 36.61,
+      "lon": 136.6,
+      "label_dx": -14,
+      "label_dy": 4,
+      "label_anchor": "end",
+      "values": {
+        "buri": 520,
+        "sawara": 260,
+        "iwashi": 1100,
+        "ika": 1900,
+        "beni": 700,
+        "ebi": 420,
+        "etc": 1500
+      }
+    },
+    {
+      "district": "白山市",
+      "port": "美川漁港",
+      "lat": 36.49,
+      "lon": 136.48,
+      "label_dx": -10,
+      "label_dy": 6,
+      "label_anchor": "end",
+      "values": {
+        "buri": 60,
+        "sawara": 40,
+        "iwashi": 120,
+        "ika": 10,
+        "beni": 0,
+        "ebi": 10,
+        "etc": 120
+      }
+    },
+    {
+      "district": "小松市",
+      "port": "安宅漁港",
+      "lat": 36.42,
+      "lon": 136.42,
+      "label_dx": -10,
+      "label_dy": 6,
+      "label_anchor": "end",
+      "values": {
+        "buri": 90,
+        "sawara": 50,
+        "iwashi": 160,
+        "ika": 10,
+        "beni": 0,
+        "ebi": 20,
+        "etc": 180
+      }
+    },
+    {
+      "district": "加賀市",
+      "port": "橋立漁港",
+      "lat": 36.33,
+      "lon": 136.31,
+      "label_dx": -6,
+      "label_dy": 18,
+      "label_anchor": "end",
+      "values": {
+        "buri": 260,
+        "sawara": 110,
+        "iwashi": 420,
+        "ika": 80,
+        "beni": 240,
+        "ebi": 380,
+        "etc": 900
+      }
+    }
+  ],
+  "other": {
+    "label": "地区が分からない分",
+    "values": {
+      "buri": 40,
+      "sawara": 20,
+      "iwashi": 90,
+      "ika": 30,
+      "beni": 10,
+      "ebi": 10,
+      "etc": 120
+    }
+  }
+}

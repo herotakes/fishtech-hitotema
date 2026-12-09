@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="12">
+<meta name="apple-mobile-web-app-title" content="send鮮度">
+<meta name="application-name" content="send鮮度">
+<title>漁獲量ダッシュボード（いま撮った記録）｜send鮮度</title>
+<link rel="stylesheet" href="common.css?v=12">
+<link rel="stylesheet" href="catch.css?v=12">
+</head>
+<body>
+<header class="cx-head">
+  <h1>県の水揚げの地図に、いま撮った1箱を重ねる<span class="cx-mock" id="cx-mock" hidden>モック・仮の数字</span></h1>
+  <p>県の水揚げデータ（地区ごと・月ごとの合計）を地図にしたイメージ。<span id="cx-year">2025</span>年</p>
+  <p class="cx-nav"><a href="catch.html?v=12">← 県の数字だけを見る</a></p>
+</header>
+
+<section class="cx-rec" id="cx-rec"><h2>いま撮った記録</h2><p class="muted">読み込み中…</p></section>
+
+<div class="cx-ctl">
+  <div class="cx-grp" id="cx-sp" role="group" aria-label="魚種"></div>
+  <div class="cx-grp cx-md" id="cx-md" role="group" aria-label="表示">
+    <button type="button" data-m="flow" aria-pressed="true">金沢へ集まる</button>
+    <button type="button" data-m="dist" aria-pressed="false">地区ごと</button>
+  </div>
+</div>
+
+<div class="cx-wrap">
+  <div class="cx-fig"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図。いま撮った記録の船の地区に印"></svg></div>
+  <div class="cx-panel" id="cx-panel"></div>
+</div>
+<div id="error" class="cx-foot"></div>
+
+<section class="cx-fisher">
+  <h2>この地図に、漁師の名前はありません</h2>
+  <p>県の数字は地区ごとの合計。send鮮度の記録は1箱ごと・漁師ごと。同じ地図の上で並べると違いが分かる。</p>
+  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=12">この1箱を見る</a>
+  <a class="cx-sub" href="catch.html?v=12">県の数字だけを見る</a>
+</section>
+
+<p class="cx-foot" id="cx-foot"></p>
+
+<script src="common.js?v=12"></script>
+<script src="catch.js?v=12"></script>
+<script>
+(async function () {
+  const { esc, getJson, fmtTime } = H;
+  const $ = (id) => document.getElementById(id);
+  const OTHER = "その他";
+  const HEARD_NOTE = "（聞こえた名前・要確認）";
+  const CHECK = '<span class="tag check">要確認</span>';
+
+  // 記録の読み方は record.html と同じ（latest → records/latest.json、それ以外 → records/prepared/<ID>.json）
+  const params = new URLSearchParams(location.search);
+  const id = (params.get("id") || "latest").replace(/[^A-Za-z0-9_-]/g, "");
+  const recordUrl = id === "latest" ? "records/latest.json" : `records/prepared/${id}.json`;
+  const recordLink = H.withVersion(`record.html?id=${encodeURIComponent(id)}`);
+  $("to-record").href = recordLink;
+
+  let data;
+  try {
+    data = await getJson("data/catch_mock.json");
+  } catch (err) {
+    $("error").innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    $("cx-rec").innerHTML = "";
+    return;
+  }
+
+  const recBox = $("cx-rec");
+  let rec, vessels, brands;
+  try {
+    [rec, vessels, brands] = await Promise.all([getJson(recordUrl), getJson("data/vessels.json"), getJson("data/brands.json")]);
+  } catch (err) {
+    recBox.innerHTML = `<h2>いま撮った記録</h2><div class="error">記録を読み込めませんでした（${esc(err.message)}）。県の数字だけを出しています。</div>`;
+    Catch.start({ data });
+    return;
+  }
+
+  const vessel = vessels.find((v) => v.vessel_id === rec.vessel_id) || {};
+  const brandName = Object.fromEntries(brands.map((b) => [b.brand_cd, b.display_name]));
+  const events = rec.events || [];
+  const e = events[0] || {};
+  const heard = String(e.brand_heard ?? "").trim();
+  const fishName = e.brand_cd && brandName[e.brand_cd] ? brandName[e.brand_cd] : heard;
+  const fishHtml = e.brand_cd && brandName[e.brand_cd] ? esc(fishName)
+    : heard ? `${esc(heard)}<span class="cx-heard">${HEARD_NOTE}</span>` : CHECK;
+  const isOther = e.action === OTHER;
+  const action = e.action ? (isOther ? "その他（要確認）" : e.action) : "";
+  const countText = e.count != null ? `${e.count}本` : "";
+  const timeText = e.time ? fmtTime(e.time) : "";
+  const district = vessel.district || null;
+  const live = rec.data_mode === "live";
+
+  // いま撮った記録の欄
+  recBox.innerHTML = `<h2>いま撮った記録<span class="cx-mode${live ? " live" : ""}">${live ? "いま撮影したデータ" : "事前に処理したデータ"}</span></h2>
+    <dl>
+      <dt>船名</dt><dd>${esc(vessel.vessel_name) || CHECK}</dd>
+      <dt>漁師</dt><dd>${esc(vessel.fisher_name) || CHECK}</dd>
+      <dt>漁港</dt><dd>${esc(vessel.port) || CHECK}（${district ? esc(district) : "地区は船台帳に未登録"}）</dd>
+      <dt>魚</dt><dd>${fishHtml}${events.length > 1 ? `<span class="muted">（ほか${events.length - 1}件の記録）</span>` : ""}</dd>
+      <dt>締め方</dt><dd>${action ? esc(action) : CHECK}</dd>
+      <dt>本数</dt><dd>${countText || CHECK}</dd>
+      <dt>${isOther ? "記録した時刻" : "締めた時刻"}</dt><dd>${timeText ? esc(timeText) : CHECK}</dd>
+    </dl>
+    <a class="cx-btn" href="${esc(recordLink)}">この1箱を見る</a>
+    ${district ? "" : '<p class="note">この船の地区が船台帳に無いため、地図には重ねていません。</p>'}`;
+
+  // 最初の魚の銘柄CDが魚種にあれば、その魚種を選んだ状態にする
+  const sp = data.species.find((s) => e.brand_cd && s.brand_cds.includes(String(e.brand_cd)));
+
+  // 地図の札：船名／「ブリ 神経締め」／「本数 要確認 12/8 09:41」
+  const shortFish = fishName ? (e.brand_cd && brandName[e.brand_cd] ? fishName : `${fishName}（要確認）`) : "魚 要確認";
+  const line2 = [shortFish, action || "締め方 要確認"].join(" ");
+  const line3 = [countText || "本数 要確認", timeText].filter(Boolean).join(" ");
+  const mark = district ? { district, lines: [vessel.vessel_name || rec.vessel_id || "この船", line2, line3] } : null;
+
+  Catch.start({ data, mark, species: sp ? sp.key : "all" });
+})();
+</script>
+</body>
+</html>
