@@ -6,3 +6,4 @@ numpy
 pykakasi
 # QR を作る（src/make_qr.py）
 qrcode[pil]
+opencv-python-headless   # 作った QR が読めるかの確認
