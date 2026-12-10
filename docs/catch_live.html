@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="14">
+<meta name="app-version" content="15">
 <meta name="apple-mobile-web-app-title" content="send鮮度">
 <meta name="application-name" content="send鮮度">
 <title>漁獲量ダッシュボード（今日の会場の記録）｜send鮮度</title>
-<link rel="stylesheet" href="common.css?v=14">
-<link rel="stylesheet" href="catch.css?v=14">
+<link rel="stylesheet" href="common.css?v=15">
+<link rel="stylesheet" href="catch.css?v=15">
 </head>
 <body>
 <header class="cx-head">
   <h1>今日の会場で記録された魚は、どこで揚がり、金沢へ集まるか</h1>
   <p>会場で撮った記録（声で言った魚と量・漁港）だけで描いています。県の数字は使っていません。</p>
-  <p class="cx-nav"><a href="catch.html?v=14">← 県の数字（仮）の地図を見る</a></p>
+  <p class="cx-nav"><a href="catch.html?v=15">← 県の数字（仮）の地図を見る</a></p>
 </header>
 
 <section class="cx-rec" id="cx-rec"><h2>いま撮った記録</h2><p class="muted">読み込み中…</p></section>
@@ -30,7 +30,7 @@
 </div>
 
 <div class="cx-wrap">
-  <div class="cx-fig"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図。今日の会場で記録された魚の地区から金沢への線"></svg></div>
+  <div class="cx-fig lv"><svg id="cx-map" viewBox="0 0 460 700" role="img" aria-label="石川県の地図。今日の会場で記録された魚の地区から金沢への線"></svg></div>
   <div class="cx-panel" id="cx-panel"></div>
 </div>
 <div id="error" class="cx-foot"></div>
@@ -38,14 +38,14 @@
 <section class="cx-fisher">
   <h2>この地図の線は、1つ1つが漁師の記録です</h2>
   <p>県の数字は月ごと・地区ごとの合計で、どの船の魚かは入っていません。この地図は、会場で撮った1箱ごと・漁師ごとの記録を足して描いています。</p>
-  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=14">この1箱を見る</a>
-  <a class="cx-sub" href="catch.html?v=14">県の数字（仮）の地図を見る</a>
+  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=15">この1箱を見る</a>
+  <a class="cx-sub" href="catch.html?v=15">県の数字（仮）の地図を見る</a>
 </section>
 
 <p class="cx-foot" id="cx-foot">地区は、声で言った漁港・市町の名前から（言わなければ船台帳の地区）。線と円は地区の代表の漁港の位置から引いています。キロは目安です。地図の輪郭は簡略化したイメージです。</p>
 
-<script src="common.js?v=14"></script>
-<script src="catch.js?v=14"></script>
+<script src="common.js?v=15"></script>
+<script src="catch.js?v=15"></script>
 <script>
 (async function () {
   const { esc, getJson, fmtTime } = H;
