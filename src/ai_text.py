@@ -214,6 +214,120 @@ def find_fish(api: ClaudeJSON, segments: list[dict], brands: list[dict]) -> Fish
     return res
 
 
+# ---- 水揚げ：締め方の言葉は無いが、魚の名前と量がある発話（全部の発話をまとめて1回で聞く）----
+
+LANDING_PROMPT = """あなたは石川県の漁港で、水揚げした魚の量を記録する係です。
+
+下の「発話」は、作業中の声を文字起こししたものです（id 順）。文字起こしの間違い、方言（金沢・能登の言い方など）、言い間違い、地方名があり得ます。
+「締めの発話」は、魚を締めた記録としてすでに別に記録しています。締めの発話の中の魚と量は、答えに入れないでください。
+
+締め方の言葉が無く、魚の名前と量（例：「イワシ 30キロ」「アジ 20本」）が言われているものを、魚ごとにすべて答えてください。
+- segment_id：その魚と量が言われた発話の id
+- heard：魚と量として聞こえた言葉（そのまま書き写す）
+- brand_cd：「銘柄の候補」の中から一番合う銘柄CD。候補に無い・決めきれないときは null
+- quantity：量の数（例：30）。発話の中で数が言われていなければ null。推測で入れない
+- unit：量の単位を聞こえたまま（例：「キロ」「本」「匹」「箱」）。無ければ null
+- confident：魚と量の両方に自信があれば true。推し量ったときや迷ったときは false
+- reason：そう判断した理由を短く
+
+量が言われていない魚の名前だけの発話は、答えに入れないでください。当てはまるものが無ければ items は空の配列にしてください。"""
+
+LANDING_SCHEMA = {
+    "type": "object",
+    "properties": {"items": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "segment_id": {"type": "integer"},
+            "heard": {"type": ["string", "null"]},
+            "brand_cd": {"type": ["string", "null"]},
+            "quantity": {"type": ["number", "null"]},
+            "unit": {"type": ["string", "null"]},
+            "confident": {"type": "boolean"},
+            "reason": {"type": "string"},
+        },
+        "required": ["segment_id", "heard", "brand_cd", "quantity", "unit", "confident", "reason"],
+        "additionalProperties": False,
+    }}},
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
+# 単位は「本」と「キロ」だけ。「匹」は「本」とみなす。それ以外は聞こえたまま残して要確認（合計には足さない）
+UNIT_PIECE, UNIT_KG = "本", "kg"
+_UNITS = {"本": UNIT_PIECE, "匹": UNIT_PIECE, "ひき": UNIT_PIECE, "ぴき": UNIT_PIECE, "びき": UNIT_PIECE, "ほん": UNIT_PIECE,
+          "ぼん": UNIT_PIECE, "ぽん": UNIT_PIECE, "キロ": UNIT_KG, "きろ": UNIT_KG, "kg": UNIT_KG, "キログラム": UNIT_KG}
+
+
+def normalize_unit(unit: str | None) -> str | None:
+    """「本」「匹」→ "本"、「キロ」「kg」→ "kg"。それ以外は聞こえたまま（空なら None）"""
+    if not unit:
+        return None
+    u = unicodedata.normalize("NFKC", unit).strip().lower()
+    return _UNITS.get(u, unit.strip())
+
+
+@dataclass
+class LandingResult:
+    segment_id: int
+    brand_cd: str | None = None
+    brand_name: str | None = None
+    heard: str | None = None
+    quantity: float | None = None
+    unit: str | None = None          # "本" / "kg" / 聞こえたままの単位 / None
+    reasons: list[str] = field(default_factory=list)  # 要確認の理由
+
+
+@dataclass
+class LandingsAnswer:
+    items: list[LandingResult] = field(default_factory=list)
+    status: str = "ok"              # "ok" / "no_api_key" / "error"
+    message: str = ""
+
+
+def find_landings(api: ClaudeJSON, segments: list[dict], kill_texts: list[str], brands: list[dict]) -> LandingsAnswer:
+    """segments：[{"id", "start", "text"}]、kill_texts：締めの発話の文。魚の名前と量がある発話を1回の問い合わせで探す"""
+    res = LandingsAnswer()
+    if not segments:
+        return res
+    by_cd = {b["brand_cd"]: b for b in brands}
+    payload = {"発話": [{"id": s["id"], "発話": s["text"]} for s in segments], "締めの発話": kill_texts}
+    candidates = "\n".join(f"{b['brand_cd']},{b['display_name']},{b.get('name', '')}" for b in brands)
+    content = [{"type": "text", "text": f"{LANDING_PROMPT}\n\n## 銘柄の候補（銘柄CD,表示名,銘柄名）\n{candidates}\n\n"
+                                        f"## 発話\n{json.dumps(payload, ensure_ascii=False, indent=2)}"}]
+    answer = api.ask(_key("landings", {"p": payload, "c": candidates}), content, LANDING_SCHEMA, effort="medium")
+    if answer.status != "ok":
+        res.status, res.message = answer.status, answer.message
+        return res
+
+    texts = {s["id"]: unicodedata.normalize("NFKC", s["text"]) for s in segments}
+    for item in answer.data.get("items", []):
+        sid = item.get("segment_id")
+        if sid not in texts:
+            continue
+        r = LandingResult(segment_id=sid, heard=item.get("heard"))
+        cd = item.get("brand_cd")
+        if cd is not None and str(cd) in by_cd:
+            r.brand_cd, r.brand_name = str(cd), by_cd[str(cd)]["display_name"]
+        elif cd is not None:
+            r.reasons.append(f"銘柄：AI が銘柄マスタに無い銘柄CD「{cd}」を返した")
+        if r.brand_cd is None and not r.reasons:
+            r.reasons.append(f"銘柄：決めきれない（{item.get('reason') or '魚の名前が候補に無い'}）")
+        q = item.get("quantity")
+        if q is not None and (q <= 0 or not _NUMERAL.search(texts[sid])):
+            r.reasons.append(f"量：発話の中に数が見当たらない、またはおかしい（AI は {q} と答えた）")
+            q = None
+        r.quantity = int(q) if isinstance(q, float) and q.is_integer() else q
+        r.unit = normalize_unit(item.get("unit"))
+        if r.quantity is None and not any(x.startswith("量") for x in r.reasons):
+            r.reasons.append("量：発話の中で言われていない")
+        if r.unit not in (UNIT_PIECE, UNIT_KG):
+            r.reasons.append(f"単位：「{r.unit or 'なし'}」は「本」「キロ」ではない（会場の合計には足さない）")
+        if not item.get("confident") and r.brand_cd is not None:
+            r.reasons.append(f"魚・量：AI の自信が低い（{item.get('reason', '')}）")
+        res.items.append(r)
+    return res
+
+
 # ---- 紹介文 ----
 
 INTRO_PROMPT = """漁師が魚を締めた記録から、紹介文を2つ作ってください。

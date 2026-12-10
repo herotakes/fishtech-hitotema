@@ -11,6 +11,7 @@
 - コピーする前に記録を点検する。だめなら latest.json を変えずに止める
 - 上書き前の latest.json は output/latest_backup/ に時刻つきで残す
 - --push は latest.json と、その記録が使う画像だけをコミットして push する（ほかのファイルは add しない）
+  会場の合計（docs/records/tally.json。src/tally.py が作る）があれば、それも一緒にコミットする
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from build_record import DOCS, LATEST, LIVE, PREPARED, ROOT  # noqa: E402
 from image_sources.base import JST  # noqa: E402
 
 CONFIG = ROOT / "config" / "demo.json"
+TALLY = DOCS / "records" / "tally.json"  # 会場の合計（tally.py）。あれば --push に含める
 BACKUP = ROOT / "output" / "latest_backup"
 SITE_URL = "https://herotakes.github.io/fishtech-hitotema/record.html?id=latest"
 MODE_NAME = {"prepared": "事前モード", "live": "ライブモード"}
@@ -125,12 +127,14 @@ def git(*args: str) -> subprocess.CompletedProcess:
 
 def push(record: dict, mode: str) -> bool:
     paths = [LATEST.relative_to(ROOT).as_posix()] + [f"docs/{f}" for f in frames_of(record)]
+    if TALLY.is_file():
+        paths.append(TALLY.relative_to(ROOT).as_posix())
     r = git("add", "--", *paths)
     if r.returncode != 0:
         print(f"git add に失敗しました:\n{r.stderr.strip()}")
         return False
     if git("diff", "--cached", "--quiet", "--", *paths).returncode == 0:
-        print("latest.json と画像は前のコミットと同じなので、コミットしません（push だけする）")
+        print("latest.json と画像（と会場の合計）は前のコミットと同じなので、コミットしません（push だけする）")
     else:
         # パスを指定してコミットする（ほかに add 済みのファイルがあっても混ぜない）
         r = git("commit", "-q", "-m", f"{MODE_NAME[mode]}に切り替え：{record['record_id']}", "--", *paths)

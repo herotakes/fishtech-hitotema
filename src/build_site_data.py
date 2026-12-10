@@ -5,7 +5,7 @@
 - vessels.json, fishing_methods.json : そのままコピー（JSONとして読み直して検証）
 - brands.json : 銘柄マスタCSVから画面で使う列だけを取り出す。銘柄CDは文字列
 - catch_mock.json : 漁獲量ダッシュボード（catch.html・catch_live.html）の数字。形を確かめてコピーする
-  （船の district が地区に無い・魚種の銘柄CDが銘柄マスタに無いときは止める）
+  （船の district が地区に無い・魚種の銘柄CDが銘柄マスタに無い・kg_per_piece が正の数でないときは止める）
 """
 import csv
 import json
@@ -52,6 +52,9 @@ def check_catch(catch: dict, vessels: list[dict], brands: list[dict]) -> None:
     keys = []
     for sp in catch["species"]:
         keys.append(sp["key"])
+        kg = sp.get("kg_per_piece")
+        if not isinstance(kg, (int, float)) or isinstance(kg, bool) or kg <= 0:
+            raise SystemExit(f"catch_mock.json: 魚種 {sp['label']} の kg_per_piece（1本あたりの目安の重さ）が正の数ではありません")
         for cd in sp["brand_cds"]:
             if not isinstance(cd, str) or cd not in known_cds:
                 raise SystemExit(f"catch_mock.json: 魚種 {sp['label']} の銘柄CD {cd!r} が銘柄マスタにありません")

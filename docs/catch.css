@@ -54,6 +54,29 @@ body { overflow-x: clip; }
 .cx-rec dl { grid-template-columns: 5.5em 1fr; font-size: 14px; margin-bottom: 10px; }
 .cx-heard { font-size: max(.85em, 12px); color: var(--sub); }
 
+/* 今日の会場で記録された魚（catch_live.html。県の数字とは別の欄） */
+.cx-venue { margin: 14px max(4vw, 16px) 0; max-width: 1240px; background: var(--card); border: 2px solid var(--sea); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+.cx-venue h2 { font-size: 17px; margin: 0 0 8px; color: var(--sea); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.cx-venue h3 { font-size: 14px; margin: 12px 0 4px; color: var(--sea); }
+.cx-upd { font-size: 12px; font-weight: 400; color: var(--sub); }
+.cx-empty { font-size: 16px; color: var(--sub); margin: 4px 0; }
+.cx-vtotal { margin: 0; font-size: 15px; }
+.cx-vtotal b { font-size: 26px; color: var(--warm); font-variant-numeric: tabular-nums; }
+.cx-ratio { margin: 8px 0 0; font-size: 15px; }
+.cx-ratio b { font-size: 20px; color: var(--sea); }
+.cx-tbl { overflow-x: auto; margin-top: 10px; }
+.cx-tbl table { border-collapse: collapse; width: 100%; max-width: 760px; font-size: 13px; }
+.cx-tbl th, .cx-tbl td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cx-tbl th { color: var(--sub); font-weight: 400; white-space: nowrap; }
+.cx-tbl td:nth-child(1), .cx-tbl td:nth-child(3), .cx-tbl td:nth-child(4) { white-space: nowrap; } /* 魚・水揚げ・キロは折り返さない（締めた本数の注記だけ折り返す） */
+.cx-tbl .cx-heard { white-space: normal; }
+.cx-recent { list-style: none; margin: 0; padding: 0; }
+.cx-recent li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.cx-t { display: inline-block; min-width: 6.5em; color: var(--sub); font-variant-numeric: tabular-nums; }
+.cx-act { font-size: 12px; background: var(--sea-soft); color: var(--sea); border-radius: 3px; padding: 0 6px; white-space: nowrap; }
+.cx-act.land { background: #fbeee0; color: var(--warn); }
+.cx-vnotes { margin: 10px 0 0; padding-left: 1.2em; font-size: 12px; color: var(--sub); }
+
 /* 地図（SVG） */
 .cx-lbl { font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--land); stroke-width: 4px; stroke-linejoin: round; }
 .cx-lbl.big { font-size: 15px; font-weight: 700; }

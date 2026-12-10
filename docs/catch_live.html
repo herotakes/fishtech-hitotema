@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="12">
+<meta name="app-version" content="13">
 <meta name="apple-mobile-web-app-title" content="send鮮度">
 <meta name="application-name" content="send鮮度">
 <title>漁獲量ダッシュボード（いま撮った記録）｜send鮮度</title>
-<link rel="stylesheet" href="common.css?v=12">
-<link rel="stylesheet" href="catch.css?v=12">
+<link rel="stylesheet" href="common.css?v=13">
+<link rel="stylesheet" href="catch.css?v=13">
 </head>
 <body>
 <header class="cx-head">
   <h1>県の水揚げの地図に、いま撮った1箱を重ねる<span class="cx-mock" id="cx-mock" hidden>モック・仮の数字</span></h1>
   <p>県の水揚げデータ（地区ごと・月ごとの合計）を地図にしたイメージ。<span id="cx-year">2025</span>年</p>
-  <p class="cx-nav"><a href="catch.html?v=12">← 県の数字だけを見る</a></p>
+  <p class="cx-nav"><a href="catch.html?v=13">← 県の数字だけを見る</a></p>
 </header>
 
 <section class="cx-rec" id="cx-rec"><h2>いま撮った記録</h2><p class="muted">読み込み中…</p></section>
+
+<section class="cx-venue" id="cx-venue" aria-live="polite"><h2>今日の会場で記録された魚</h2><p class="muted">読み込み中…</p></section>
 
 <div class="cx-ctl">
   <div class="cx-grp" id="cx-sp" role="group" aria-label="魚種"></div>
@@ -36,14 +38,14 @@
 <section class="cx-fisher">
   <h2>この地図に、漁師の名前はありません</h2>
   <p>県の数字は地区ごとの合計。send鮮度の記録は1箱ごと・漁師ごと。同じ地図の上で並べると違いが分かる。</p>
-  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=12">この1箱を見る</a>
-  <a class="cx-sub" href="catch.html?v=12">県の数字だけを見る</a>
+  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=13">この1箱を見る</a>
+  <a class="cx-sub" href="catch.html?v=13">県の数字だけを見る</a>
 </section>
 
 <p class="cx-foot" id="cx-foot"></p>
 
-<script src="common.js?v=12"></script>
-<script src="catch.js?v=12"></script>
+<script src="common.js?v=13"></script>
+<script src="catch.js?v=13"></script>
 <script>
 (async function () {
   const { esc, getJson, fmtTime } = H;
@@ -68,18 +70,20 @@
     return;
   }
 
+  const brands = await getJson("data/brands.json").catch(() => []);
+  const brandName = Object.fromEntries(brands.map((b) => [b.brand_cd, b.display_name]));
+
   const recBox = $("cx-rec");
-  let rec, vessels, brands;
+  let rec, vessels;
   try {
-    [rec, vessels, brands] = await Promise.all([getJson(recordUrl), getJson("data/vessels.json"), getJson("data/brands.json")]);
+    [rec, vessels] = await Promise.all([getJson(recordUrl), getJson("data/vessels.json")]);
   } catch (err) {
     recBox.innerHTML = `<h2>いま撮った記録</h2><div class="error">記録を読み込めませんでした（${esc(err.message)}）。県の数字だけを出しています。</div>`;
-    Catch.start({ data });
+    startVenue(Catch.start({ data }), null);
     return;
   }
 
   const vessel = vessels.find((v) => v.vessel_id === rec.vessel_id) || {};
-  const brandName = Object.fromEntries(brands.map((b) => [b.brand_cd, b.display_name]));
   const events = rec.events || [];
   const e = events[0] || {};
   const heard = String(e.brand_heard ?? "").trim();
@@ -116,7 +120,98 @@
   const line3 = [countText || "本数 要確認", timeText].filter(Boolean).join(" ");
   const mark = district ? { district, lines: [vessel.vessel_name || rec.vessel_id || "この船", line2, line3] } : null;
 
-  Catch.start({ data, mark, species: sp ? sp.key : "all" });
+  startVenue(Catch.start({ data, mark, species: sp ? sp.key : "all" }), district);
+
+  // ---- 今日の会場で記録された魚（records/tally.json。src/tally.py が足す）。県の数字（トン）とは混ぜない ----
+  function startVenue(mapCtl, myDistrict) {
+    const REFRESH_MS = 30000; // 30秒ごとに読み直す（ページを開いたままでも増えていく）
+    const speciesOf = (cd) => data.species.find((s) => cd && s.brand_cds.includes(String(cd)));
+    const fmtKg = (kg) => (kg >= 10 ? Math.round(kg).toLocaleString() : String(Math.round(kg * 10) / 10));
+    // 朱色の線の太さ：その地区の会場の合計（キロの目安）で段階的に太くする。上限 18
+    const widthFor = (kg) => (kg <= 0 ? 5 : kg < 10 ? 7 : kg < 50 ? 10 : kg < 200 ? 14 : 18);
+
+    const usable = (it) => it.quantity != null && (it.unit === "本" || it.unit === "kg");
+    const kgOf = (it) => {  // null：重さの目安が出ない
+      if (!usable(it)) return null;
+      if (it.unit === "kg") return Number(it.quantity);
+      const s = speciesOf(it.brand_cd);
+      return s ? it.quantity * s.kg_per_piece : null;
+    };
+    const nameHtml = (it) => (it.brand_cd && brandName[it.brand_cd] ? esc(brandName[it.brand_cd])
+      : it.brand_heard ? `${esc(it.brand_heard)}<span class="cx-heard">${HEARD_NOTE}</span>` : CHECK);
+    const amount = (it) => {
+      if (it.count_assumed) return "1本（本数 要確認）";
+      if (it.quantity == null) return "量 要確認";
+      if (it.unit === "kg") return `${it.quantity}キロ`;
+      if (it.unit === "本") return `${it.quantity}本`;
+      return `${it.quantity}${it.unit || ""}（単位 要確認）`;
+    };
+    const piecesText = (n, assumed) => (assumed && n === assumed && n === 1 ? "1本（本数 要確認）"
+      : assumed ? `${n}本（うち${assumed}本は本数 要確認）` : `${n}本`);
+
+    function total(items) {
+      const t = { killPieces: 0, killKg: 0, landKg: 0, assumed: 0, unsure: 0, fish: new Map() };
+      for (const it of items) {
+        const key = it.brand_cd || `?${it.brand_heard || ""}`;
+        if (!t.fish.has(key)) t.fish.set(key, { it, killPieces: 0, assumed: 0, landKg: 0, landPieces: 0, kg: 0, noWeight: false, unsure: 0 });
+        const f = t.fish.get(key);
+        if (!usable(it)) { t.unsure++; f.unsure++; continue; }  // 単位が「本」「キロ」でない・量が無い：合計に入れない
+        const kg = kgOf(it);
+        if (kg == null) f.noWeight = true;
+        if (it.kind === "kill") {
+          t.killPieces += it.quantity; f.killPieces += it.quantity; t.killKg += kg || 0;
+          if (it.count_assumed) { t.assumed++; f.assumed++; }
+        } else {
+          t.landKg += kg || 0;
+          if (it.unit === "kg") f.landKg += kg; else f.landPieces += it.quantity;
+        }
+        f.kg += kg || 0;
+      }
+      return t;
+    }
+
+    const NOTES = `<ul class="cx-vnotes">
+        <li>キロは目安です（「本」は1本あたりの仮の重さでキロにしています）。県の数字（トン）とは混ぜていません。</li>
+        <li>言える量の単位は「本」と「キロ」だけです（「匹」は「本」として数えます）。</li>
+        <li>締めた魚は、最後に言い直さないでください（二重に数えてしまいます）。</li>
+      </ul>`;
+    const box = $("cx-venue");
+
+    async function load() {
+      let t = null;
+      try { t = await getJson("records/tally.json"); } catch { t = null; }
+      const items = t && Array.isArray(t.items) ? t.items : [];
+      const head = `<h2>今日の会場で記録された魚<span class="cx-upd">${t && t.updated_at ? `更新 ${esc(fmtTime(t.updated_at))}・` : ""}30秒ごとに読み直します</span></h2>`;
+      if (!items.length) {
+        box.innerHTML = `${head}<p class="cx-empty">まだ記録がありません</p>${NOTES}`;
+        mapCtl.setMineWidth(widthFor(0));
+        return;
+      }
+      const s = total(items);
+      const all = s.killKg + s.landKg;
+      const ratio = all > 0 ? s.killKg / all : null;
+      const ratioText = ratio == null ? "—" : ratio > 0 && Math.round(ratio * 10) === 0 ? "1割未満" : `約${Math.round(ratio * 10)}割`;
+      const rows = [...s.fish.values()].sort((a, b) => b.kg - a.kg).map((f) => `<tr>
+          <td>${nameHtml(f.it)}</td>
+          <td>${f.killPieces ? esc(piecesText(f.killPieces, f.assumed)) : "—"}</td>
+          <td>${[f.landKg ? `${fmtKg(f.landKg)}キロ` : "", f.landPieces ? `${f.landPieces}本` : ""].filter(Boolean).join("＋") || "—"}${f.unsure ? `<span class="cx-heard">（要確認 ${f.unsure}件）</span>` : ""}</td>
+          <td>${f.kg ? `約${fmtKg(f.kg)}kg` : ""}${f.noWeight ? `<span class="cx-heard">${f.kg ? "（一部 " : ""}重さの目安なし${f.kg ? "）" : ""}</span>` : ""}</td></tr>`).join("");
+      const recent = [...items].sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 3).map((it) => `<li>
+          <span class="cx-t">${it.time ? esc(fmtTime(it.time)) : ""}</span>${nameHtml(it)}　${esc(amount(it))}　<span class="cx-act${it.kind === "landing" ? " land" : ""}">${esc(it.action || "締め方 要確認")}</span></li>`).join("");
+      box.innerHTML = `${head}
+        <p class="cx-vtotal">合計 <b>${fmtKg(all)}kg</b>（目安）＝ 締めた魚 ${s.killPieces}本（${fmtKg(s.killKg)}kg）＋ 水揚げ ${fmtKg(s.landKg)}kg</p>
+        <p class="note">本数を言わなかった締めは1本として数えています${s.unsure ? `。単位が「本」「キロ」でない・量が無い ${s.unsure}件は合計に入れていません` : ""}</p>
+        <p class="cx-ratio">記録した魚のうち、締めたのは <b>${ratioText}</b>（キロの目安で）</p>
+        <div class="cx-tbl"><table><thead><tr><th>魚</th><th>締めた本数</th><th>水揚げ</th><th>キロの目安</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <h3>最近の記録</h3><ul class="cx-recent">${recent}</ul>${NOTES}`;
+      const mine = items.filter((it) => myDistrict && it.district === myDistrict);
+      const mineKg = mine.reduce((a, it) => a + (it.kind && usable(it) ? kgOf(it) || 0 : 0), 0);
+      mapCtl.setMineWidth(widthFor(mineKg));
+    }
+
+    load();
+    setInterval(load, REFRESH_MS);
+  }
 })();
 </script>
 </body>

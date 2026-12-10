@@ -15,6 +15,10 @@
     5. 発話から銘柄・本数を取り出す（Claude API。銘柄マスタの候補から選ばせる）。漁法は船台帳から
        締めの言葉が1つも無いときは、全部の発話から魚の名前を1回の問い合わせで探し、見つかればその発話の
        言い始めを締めた時刻とみなして、締め方「その他」（要確認）の締めを1つ作る。魚の名前も無ければ止める
+       水揚げ：締め方の言葉は無いが、魚の名前と量（「イワシ 30キロ」「アジ 20本」）がある発話は、記録の landings に
+       入れる（温度は読まない。events には入れない）。締めの文のほかに数字があるときだけ API に1回問い合わせる。
+       締めの言葉が無い動画では、量のある発話を水揚げにし、残りの発話に魚の名前があれば今までどおり「その他」にする。
+       --no-landings で水揚げを探さない（今までどおり）
     6. 仲卸・お店向けの紹介文を作る（Claude API。記録の事実だけから。AI が作った印を残す）
     7. 記録のJSONに書き出す（docs/records/prepared/<記録ID>.json、締めた時の画像は docs/frames/）
     8. 録画の開始時刻＋動画内の秒数で実際の時刻にする（開始時刻は --start で上書きできる）
@@ -29,7 +33,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ai_text import CACHE_PATH as AI_CACHE, extract_brands, find_fish, write_intro  # noqa: E402
+from ai_text import (CACHE_PATH as AI_CACHE, _NUMERAL as NUMERAL, extract_brands, find_fish,  # noqa: E402
+                     find_landings, write_intro)
 from build_record import (find_vessel, fishing_method_for, frame_jpg, iso, load_masters, method_name,  # noqa: E402
                           next_record_id, print_check_url, print_notes, record_shell, write_record)
 from claude_client import ClaudeJSON  # noqa: E402
@@ -50,6 +55,37 @@ def load_segments(out: Path) -> list[dict]:
     except (OSError, ValueError):
         return []
     return [{"id": s["id"], "start": s["start"], "text": s["text"]} for s in tr.get("segments", []) if s["text"].strip()]
+
+
+def locate_heard(segment: dict, heard: str | None) -> tuple[float, str]:
+    """発話の中で、聞こえた言葉（魚の名前と量）を言い始めた秒数と、それを含む1文。
+    Whisper が続けて話した言葉を1つの発話にまとめることがあるため、単語ごとの秒数で探す。見つからなければ発話の始まりと全体"""
+    import re
+    from detect_events import _SENTENCE_END, char_times
+    text, times = char_times(segment)
+    whole = (segment["start"], segment["text"].strip())
+    if not heard or not times:
+        return whole
+    keys = [heard.strip()] + [x for x in re.split(r"[、,，\s]+", heard.strip()) if x]
+    pos = next((text.find(k) for k in keys if k and text.find(k) >= 0), -1)
+    if pos < 0:
+        return whole
+    a = max((m.end() for m in _SENTENCE_END.finditer(text, 0, pos)), default=0)
+    m = _SENTENCE_END.search(text, pos)
+    return times[pos][0], text[a:m.end() if m else len(text)].strip()
+
+
+def has_number_outside(segments: list[dict], kill_texts: list[str]) -> bool:
+    """締めの文を除いた発話に、数字（量の候補）があるか。無ければ水揚げを探さない（API を呼ばない）"""
+    import unicodedata
+    for s in segments:
+        text = s["text"]
+        for k in kill_texts:
+            if k:
+                text = text.replace(k, " ")
+        if NUMERAL.search(unicodedata.normalize("NFKC", text)):
+            return True
+    return False
 
 
 def parse_time(text: str) -> datetime:
@@ -136,6 +172,8 @@ def main() -> None:
                     "x,y,幅,高さ の割合で指定もできる。none で切り抜かない")
     ap.add_argument("--emissivity", type=float, help="サーモの放射率の設定値（例：0.96）")
     ap.add_argument("--distance", type=float, help="サーモの距離の設定値（m。例：0.3）")
+    ap.add_argument("--no-landings", action="store_true",
+                    help="水揚げ（締め方の言葉が無く、魚の名前と量がある発話）を探さない。今までどおり「その他」だけ")
     args = ap.parse_args()
 
     masters = load_masters()
@@ -147,21 +185,50 @@ def main() -> None:
     notes: list[str] = []
     ai = ClaudeJSON(AI_CACHE, use_cache=not args.no_cache)
 
+    # 水揚げ：締め方の言葉は無いが、魚の名前と量がある発話（締めの文のほかに数字があるときだけ探す）
+    found_landings = []
+    if not args.no_landings:
+        all_segments = load_segments(out)
+        kill_texts = [k.get("utterance_text") or k.get("segment_text") or "" for k in kills]
+        if has_number_outside(all_segments, kill_texts):
+            if args.estimate:
+                print("締めの文のほかに数字があるため、水揚げ（魚の名前と量）を探す（API 1 回）")
+            else:
+                print("水揚げ（締め方の言葉が無く、魚の名前と量がある発話）を探す")
+                la = find_landings(ai, all_segments, kill_texts, masters["brands"])
+                if la.status != "ok":
+                    notes.append(f"水揚げ：探せなかったため要確認（{la.message or la.status}）")
+                found_landings = la.items
+    landing_ids = {r.segment_id for r in found_landings}
+
     # 締めの言葉が1つも無いとき：魚の名前があれば、締め方「その他」として締めを1つ作る
+    # （水揚げがあれば、その発話を除いた残りから探す。水揚げも魚の名前も無ければ止める）
     fish = None
     if not kills:
         segments = load_segments(out)
         if not segments:
             raise SystemExit(NO_KILL_MESSAGE + "（声が聞き取れていません）")
+        if found_landings:
+            segments = [s for s in segments if s["id"] not in landing_ids]
         if args.estimate:
-            print("締めの言葉が無いため、魚の名前を探す（API 1 回）")
+            if segments:
+                print("締めの言葉が無いため、魚の名前を探す（API 1 回）")
+        elif not segments:
+            print("締めの言葉が無く、どの発話も水揚げだったため、水揚げだけの記録にする")
         else:
-            print("締めの言葉が無いため、全部の発話から魚の名前を探す")
+            print("締めの言葉が無いため、" + ("水揚げ以外の" if found_landings else "全部の") + "発話から魚の名前を探す")
             fish = find_fish(ai, segments, masters["brands"])
             if fish.status != "ok":
-                raise SystemExit(f"{NO_KILL_MESSAGE}（魚の名前を探せませんでした：{fish.message or fish.status}）")
-            if fish.segment_id is None:
-                raise SystemExit(NO_KILL_MESSAGE + "（魚の名前も聞き取れませんでした）")
+                if not found_landings:
+                    raise SystemExit(f"{NO_KILL_MESSAGE}（魚の名前を探せませんでした：{fish.message or fish.status}）")
+                notes.append(f"水揚げ以外の発話の魚の名前：探せなかったため要確認（{fish.message or fish.status}）")
+                fish = None
+            elif fish.segment_id is None:
+                if not found_landings:
+                    raise SystemExit(NO_KILL_MESSAGE + "（魚の名前も聞き取れませんでした）")
+                print("  水揚げ以外の発話に魚の名前は無い（水揚げだけの記録にする）")
+                fish = None
+        if fish is not None:
             seg = next(s for s in segments if s["id"] == fish.segment_id)
             heard_all = "／".join(s["text"].strip() for s in segments if s["text"].strip())
             kills = [{"id": "e_other", "type": "kill", "kind": OTHER_KIND, "time_s": seg["start"],
@@ -291,6 +358,34 @@ def main() -> None:
                               for use, fs in (("kill", p["kill_frames"]), ("cooling", p["cooling_frames"])) for f in fs],
         })
 
+    # 水揚げ（landings）。同じ発話の締めと同じ魚なら、締めの記録なので入れない（二重に数えない）
+    kill_fish = {(k.get("segment_id"), brand_results[k["id"]].brand_cd) for k in kills
+                 if k["id"] in brand_results and brand_results[k["id"]].brand_cd}
+    seg_by_id = {}
+    if found_landings:  # 単語ごとの秒数も使うので、文字起こしをそのまま読む
+        seg_by_id = {s["id"]: s for s in json.loads((out / "transcript.json").read_text(encoding="utf-8"))["segments"]}
+    landings = []
+    for r in found_landings:
+        seg = seg_by_id.get(r.segment_id)
+        if seg is None:
+            continue
+        if r.brand_cd and (r.segment_id, r.brand_cd) in kill_fish:
+            print(f"  水揚げから外す：「{r.heard}」は同じ発話の締めと同じ魚（締めの記録として数える）")
+            continue
+        at_s, sentence = locate_heard(seg, r.heard)
+        lt = real(at_s)
+        landings.append({
+            "brand_cd": r.brand_cd,
+            "brand_heard": r.heard,
+            "quantity": r.quantity,
+            "unit": r.unit,                 # "本" / "kg"（それ以外は聞こえたまま。会場の合計には足さない）
+            "time": iso(lt),
+            "transcript": sentence,
+            "video_time_s": round(at_s, 2),
+        })
+        for reason in r.reasons:
+            notes.append(f"{lt:%H:%M:%S}の水揚げ（{r.brand_name or r.heard or '魚 不明'}）の{reason}ため要確認")
+
     for n in ev.get("review_notes", []):
         notes.append(f"声：{n}")
     settings = {"emissivity": args.emissivity, "distance_m": args.distance}
@@ -329,13 +424,17 @@ def main() -> None:
     as_of = parse_time(args.as_of) if args.as_of else (None if args.mode == "live" else trip_end)
     record = record_shell(record_id=record_id, vessel=vessel, events=events, trip_start=trip_start, trip_end=trip_end,
                           as_of=as_of, notes=notes, data_mode=args.mode, thermal_settings=settings, intro=intro)
+    record["landings"] = landings  # 水揚げ（締め方の言葉が無く、魚の名前と量がある発話）。温度は読まない
 
     print("\n結果:")
     for e in events:
         temp = f"{e['fish_surface_temp_c']}℃（{e['temp_source']}）" if e["fish_surface_temp_c"] is not None else "温度 要確認"
         print(f"  {e['time'][11:19]}  {e['action']}  {e['brand_name'] or '銘柄 要確認'}  "
               f"{str(e['count']) + '本' if e['count'] else '本数 要確認'}  {temp}  冷えていく様子 {len(e['cooling'])}点")
-    print(f"API を呼んだ回数：温度 {reader.calls} 回、銘柄・紹介文 {ai.calls} 回")
+    for la in landings:
+        print(f"  {la['time'][11:19]}  水揚げ  {la['brand_heard'] or '魚 要確認'}  "
+              f"{la['quantity'] if la['quantity'] is not None else '量 要確認'}{la['unit'] or ''}")
+    print(f"API を呼んだ回数：温度 {reader.calls} 回、銘柄・紹介文・水揚げ {ai.calls} 回")
 
     if args.dry_run:
         print(json.dumps(record, ensure_ascii=False, indent=2))
