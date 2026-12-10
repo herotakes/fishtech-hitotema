@@ -1,4 +1,5 @@
 // 漁獲量ダッシュボードの地図・表・切り替え（catch.html・catch_live.html で共通）。見本は design/catch_mock.html
+// Catch.start：県の数字（catch.html）。Catch.live：会場の記録だけ（catch_live.html。下の方に説明）
 // 使い方: const map = Catch.start({ data, mark, species }); map.setMineWidth(10)
 //   data    : data/catch_mock.json の中身
 //   mark    : 録画の記録を重ねるとき（catch_live.html）だけ。{ district: "珠洲市", lines: ["十一月幸丸（仮）", "ブリ 神経締め", "本数 要確認 12/8 09:41"] }
@@ -156,5 +157,195 @@ window.Catch = (() => {
     };
   }
 
-  return { start };
+  // ---- ライブ版（catch_live.html）：会場で記録した魚（records/tally.json）だけで描く。県の数字（values）は使わない ----
+  // 使い方: const map = Catch.live({ data }); map.update(rows, latest)
+  //   data   : data/catch_mock.json の中身（地区の位置・代表の漁港だけ使う）
+  //   rows   : 記録1件ずつ [{ district, sp, spLabel, kg, kind, quantity, unit, usable, assumed }]
+  //            sp は魚種の key（species に無い魚は "cd:<銘柄CD>" か "heard:<聞こえた名前>"）、kg は目安（出せなければ null）
+  //   latest : 一番新しい記録 { districts: [...], lines: ["船名", "ブリ 神経締め", "3本 12/12 10:15"] }。無ければ null（朱色を出さない）
+  const LIVE_EMPTY = ["まだ記録がありません。", "魚と量を言って", "撮ってみてください"];
+  const liveWidth = (kg) => (kg <= 0 ? 5 : kg < 10 ? 7 : kg < 50 ? 10 : kg < 200 ? 14 : 18);
+  const fmtKg = (kg) => (kg >= 10 ? Math.round(kg).toLocaleString() : String(Math.round(kg * 10) / 10));
+  const kgText = (kg) => (kg > 0 ? `約${fmtKg(kg)}kg` : "重さの目安なし");
+
+  function live({ data }) {
+    const D = data.districts;
+    const hub = D.find((d) => d.district === data.hub);
+    const kx = X(hub.lon), ky = Y(hub.lat);
+    const map = document.getElementById("cx-map");
+    const panel = document.getElementById("cx-panel");
+    const spEl = document.getElementById("cx-sp");
+    const mdEl = document.getElementById("cx-md");
+
+    let rows = [], latest = null, sp = "all", md = "flow", sel = null;
+
+    const curve = (d) => {
+      const x = X(d.lon), y = Y(d.lat), dx = kx - x, dy = ky - y, L = Math.hypot(dx, dy);
+      let px = -dy / L, py = dx / L;
+      if (px > 0) { px = -px; py = -py; }
+      const cx = (x + kx) / 2 + px * L * 0.22, cy = (y + ky) / 2 + py * L * 0.22;
+      return `M${x.toFixed(1)},${y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${kx.toFixed(1)},${ky.toFixed(1)}`;
+    };
+
+    // 地区ごと（選んだ魚種だけ）の合計。記録が無い地区は入れない
+    function byDistrict() {
+      const m = new Map();
+      for (const r of rows) {
+        if (!r.district || (sp !== "all" && r.sp !== sp)) continue;
+        if (!m.has(r.district)) m.set(r.district, { n: 0, kg: 0 });
+        const t = m.get(r.district);
+        t.n++;
+        t.kg += r.kg || 0;
+      }
+      return m;
+    }
+
+    const hiSet = () => new Set(latest ? latest.districts : []);
+
+    function draw() {
+      const agg = byDistrict();
+      const hi = hiSet();
+      const any = agg.size > 0;
+      const mx = Math.max(1, ...[...agg.values()].map((t) => t.kg));
+      let h = `<polygon points="${OUTLINE.map(([a, b]) => X(a).toFixed(1) + "," + Y(b).toFixed(1)).join(" ")}" fill="var(--land)" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>`;
+      let ring = null;
+      if (md === "flow") {
+        // 朱色（一番新しい記録の地区）は最後に描いて上に出す
+        const order = D.filter((d) => d !== hub && agg.has(d.district)).sort((a, b) => hi.has(a.district) - hi.has(b.district));
+        for (const d of order) {
+          const w = liveWidth(agg.get(d.district).kg), path = curve(d), mine = hi.has(d.district);
+          h += `<path class="cx-flowbg${mine ? "" : " lv"}" d="${path}" stroke-width="${w + 6}"/><path class="cx-flow${mine ? " mine cx-ani" : " lv"}" d="${path}" stroke-width="${w}"><title>${esc(d.district)} ${kgText(agg.get(d.district).kg)}</title></path>`;
+        }
+        D.forEach((d) => { h += `<circle cx="${X(d.lon)}" cy="${Y(d.lat)}" r="4" fill="var(--sea)"/>`; });
+        if (any) {
+          const kr = agg.has(hub.district) ? 10 : 8;
+          h += `<circle cx="${kx}" cy="${ky}" r="${kr}" fill="${hi.has(hub.district) ? "var(--warm)" : "var(--sea)"}" stroke="var(--land)" stroke-width="2"/>`;
+          h += `<text class="cx-lbl" x="${kx + 16}" y="${ky + 22}">金沢市場へ</text>`;
+        }
+        const first = latest && D.find((d) => d.district === latest.districts[0] && agg.has(d.district));
+        if (first) ring = { d: first, r: first === hub ? 15 : 10 };
+      } else {
+        if (any && !agg.has(sel)) sel = (latest && latest.districts.find((x) => agg.has(x))) || [...agg].sort((a, b) => b[1].kg - a[1].kg)[0][0];
+        D.forEach((d) => {
+          const t = agg.get(d.district);
+          if (!t) { h += `<circle cx="${X(d.lon)}" cy="${Y(d.lat)}" r="4" fill="var(--sea)"/>`; return; }
+          const r = 7 + 24 * Math.sqrt(t.kg / mx);
+          h += `<circle class="cx-dot" tabindex="0" role="button" data-n="${esc(d.district)}" cx="${X(d.lon)}" cy="${Y(d.lat)}" r="${r.toFixed(1)}" fill="${d.district === sel ? "var(--warm)" : "var(--sea)"}" fill-opacity=".78" stroke="var(--land)" stroke-width="1.5"><title>${esc(d.district)} ${kgText(t.kg)}</title></circle>`;
+          if (latest && d.district === latest.districts[0]) ring = { d, r: r + 5 };
+        });
+      }
+      D.forEach((d) => {
+        h += `<text class="cx-lbl${d === hub ? " big" : ""}" x="${X(d.lon) + d.label_dx}" y="${Y(d.lat) + d.label_dy}" text-anchor="${esc(d.label_anchor)}">${esc(d.district)}</text>`;
+      });
+      if (!any && !rows.length) {
+        h += `<g class="cx-live-empty">${LIVE_EMPTY.map((t, i) => `<text x="12" y="${276 + i * 22}">${esc(t)}</text>`).join("")}</g>`;
+      }
+      if (ring && latest) {
+        h += `<circle class="cx-ring" cx="${X(ring.d.lon)}" cy="${Y(ring.d.lat)}" r="${ring.r.toFixed(1)}"/>`;
+        const lines = latest.lines.map((t, i) => `<text class="${i ? "t2" : "t1"}" x="${TAG.x + 10}" y="${TAG.y + 22 + i * TAG.line}">${esc(t)}</text>`);
+        h += `<path class="cx-lead-line" d=""/><g class="cx-tag"><rect x="${TAG.x}" y="${TAG.y}" rx="6" width="10" height="${16 + latest.lines.length * TAG.line}"/>${lines.join("")}</g>`;
+      }
+      map.innerHTML = h;
+      if (ring && latest) fitTag(ring.d);
+      map.querySelectorAll(".cx-dot").forEach((c) => {
+        const f = () => { sel = c.dataset.n; draw(); };
+        c.addEventListener("click", f);
+        c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } });
+      });
+      panelDraw(agg, hi);
+    }
+
+    function fitTag(d) {
+      const px = X(d.lon), py = Y(d.lat);
+      const texts = [...map.querySelectorAll(".cx-tag text")];
+      const w = Math.max(...texts.map((t) => t.getComputedTextLength()), 40) + 20;
+      map.querySelector(".cx-tag rect").setAttribute("width", w.toFixed(1));
+      const h = 16 + texts.length * TAG.line;
+      const [sx, sy] = px > TAG.x + w ? [TAG.x + w, TAG.y + h / 2] : [TAG.x + w / 2, TAG.y + h];
+      map.querySelector(".cx-lead-line").setAttribute("d", `M${sx.toFixed(1)},${sy} L${px.toFixed(1)},${py.toFixed(1)}`);
+    }
+
+    const bars = (list, mx) => list.map((r) => `<div class="cx-row${r.sel ? " sel" : ""}${r.me ? " me" : ""}">
+      <span>${esc(r.n)}${r.me ? '<span class="cx-me">◀ 最新の記録</span>' : ""}</span>
+      <div class="cx-bar" style="width:${((100 * r.v) / mx).toFixed(1)}%"></div><span class="cx-n">${esc(r.t)}</span></div>`).join("");
+
+    function panelDraw(agg, hi) {
+      const name = sp === "all" ? "全部" : (rows.find((r) => r.sp === sp) || {}).spLabel || "";
+      if (!agg.size) {
+        // 記録はあるが地区が分からないものだけのときは、「まだ記録がありません」とは出さない
+        const msg = rows.length ? "地図に出せる記録はまだありません（地区が分からない記録は地図に出していません）" : LIVE_EMPTY.join("");
+        panel.innerHTML = `<h2>${esc(name)}：地区ごとの会場の記録</h2><p class="cx-empty">${esc(msg)}</p>
+          <p class="cx-cau">県の数字は使っていません。会場で記録された地区だけに線を引きます。</p>`;
+        return;
+      }
+      if (md === "flow") {
+        const list = [...agg].map(([n, t]) => ({ n, v: t.kg, t: kgText(t.kg), me: hi.has(n) })).sort((a, b) => b.v - a.v);
+        panel.innerHTML = `<h2>${esc(name)}：地区ごとの会場の記録</h2>
+          <p class="cx-lead">今日この会場で記録された量（キロの目安）。記録が無い地区は出していません。</p>${bars(list, Math.max(1, list[0].v))}
+          <div class="cx-cau"><p><strong>線は流れのイメージです。</strong>太さは、その地区で記録された量に合わせて段階的に太くなります（金沢へ実際に運ばれた量ではありません）。</p>
+          <p>朱色は、いちばん新しい記録の地区です。県の数字は使っていません。</p></div>`;
+        return;
+      }
+      const d = D.find((x) => x.district === sel);
+      const fish = new Map();
+      for (const r of rows) {
+        if (r.district !== sel || (sp !== "all" && r.sp !== sp)) continue;
+        if (!fish.has(r.sp)) fish.set(r.sp, { n: r.spLabel, kg: 0, kill: 0, landKg: 0, landPieces: 0, other: 0 });
+        const f = fish.get(r.sp);
+        f.kg += r.kg || 0;
+        if (!r.usable) f.other++;
+        else if (r.kind === "kill") f.kill += r.quantity;
+        else if (r.unit === "kg") f.landKg += Number(r.quantity);
+        else f.landPieces += r.quantity;
+      }
+      const list = [...fish.values()].sort((a, b) => b.kg - a.kg).map((f) => ({
+        n: f.n, v: f.kg,
+        t: [f.kill ? `締め${f.kill}本` : "", f.landKg ? `水揚げ${fmtKg(f.landKg)}キロ` : "", f.landPieces ? `水揚げ${f.landPieces}本` : "",
+          f.other ? `要確認${f.other}件` : "", kgText(f.kg)].filter(Boolean).join("・"),
+      }));
+      panel.innerHTML = `<h2>${esc(sel)}（${esc(d ? d.port : "")}）${hi.has(sel) ? '<span class="cx-me">◀ 最新の記録</span>' : ""}</h2>
+        <p class="cx-lead">円の大きさ＝${esc(name)}の会場の記録（キロの目安）。円を押すと地区が変わります。下は魚ごとの内訳。</p>${bars(list, Math.max(1, list[0].v))}
+        <p class="cx-total">${esc(name)} <b>${esc(kgText(agg.get(sel).kg))}</b></p>
+        <p class="cx-cau">代表の漁港の位置に円を置いています。</p>`;
+    }
+
+    // 魚種のボタン：「全部」＋会場で記録された魚種だけ（量の多い順）
+    function buttons() {
+      const kinds = new Map();
+      for (const r of rows) {
+        if (!kinds.has(r.sp)) kinds.set(r.sp, { label: r.spLabel, kg: 0 });
+        kinds.get(r.sp).kg += r.kg || 0;
+      }
+      if (sp !== "all" && !kinds.has(sp)) sp = "all";
+      const list = [["all", "全部"], ...[...kinds].sort((a, b) => b[1].kg - a[1].kg).map(([k, v]) => [k, v.label])];
+      spEl.innerHTML = list.map(([k, n]) => `<button type="button" data-s="${esc(k)}" aria-pressed="${k === sp}">${esc(n)}</button>`).join("");
+    }
+
+    spEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      sp = b.dataset.s;
+      spEl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      draw();
+    });
+    mdEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      md = b.dataset.m;
+      sel = null; // 「地区ごと」は、いちばん新しい記録の地区（無ければ一番多い地区）から
+      mdEl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      draw();
+    });
+
+    buttons();
+    draw();
+    return {
+      update(newRows, newLatest) {
+        rows = newRows || [];
+        latest = newLatest && newLatest.districts.length ? newLatest : null;
+        buttons();
+        draw();
+      },
+    };
+  }
+
+  return { start, live };
 })();

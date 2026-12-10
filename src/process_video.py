@@ -19,6 +19,9 @@
        入れる（温度は読まない。events には入れない）。締めの文のほかに数字があるときだけ API に1回問い合わせる。
        締めの言葉が無い動画では、量のある発話を水揚げにし、残りの発話に魚の名前があれば今までどおり「その他」にする。
        --no-landings で水揚げを探さない（今までどおり）
+       水揚げした地区：締め・水揚げの文に漁港名か市町名があれば、その地区（district_source "spoken"）。
+       無ければ船台帳の district（"vessel"）。AI は使わず Python で照らし合わせる（src/place_names.py）。
+       --no-place でいつも船台帳の district にする
     6. 仲卸・お店向けの紹介文を作る（Claude API。記録の事実だけから。AI が作った印を残す）
     7. 記録のJSONに書き出す（docs/records/prepared/<記録ID>.json、締めた時の画像は docs/frames/）
     8. 録画の開始時刻＋動画内の秒数で実際の時刻にする（開始時刻は --start で上書きできる）
@@ -40,6 +43,7 @@ from build_record import (find_vessel, fishing_method_for, frame_jpg, iso, load_
 from claude_client import ClaudeJSON  # noqa: E402
 from extract import out_dir_for  # noqa: E402
 from image_sources.base import JST  # noqa: E402
+from place_names import load_index, resolve as resolve_place  # noqa: E402
 from read_temp import PanelReading, TempReader, crop_thermal, parse_crop, summarize  # noqa: E402
 
 
@@ -86,6 +90,11 @@ def has_number_outside(segments: list[dict], kill_texts: list[str]) -> bool:
         if NUMERAL.search(unicodedata.normalize("NFKC", text)):
             return True
     return False
+
+
+def place_label(item: dict) -> str:
+    src = {"spoken": "声から", "vessel": "船台帳"}.get(item.get("district_source"), "")
+    return f"{item.get('district') or '地区 未登録'}（{src}）"
 
 
 def parse_time(text: str) -> datetime:
@@ -174,6 +183,8 @@ def main() -> None:
     ap.add_argument("--distance", type=float, help="サーモの距離の設定値（m。例：0.3）")
     ap.add_argument("--no-landings", action="store_true",
                     help="水揚げ（締め方の言葉が無く、魚の名前と量がある発話）を探さない。今までどおり「その他」だけ")
+    ap.add_argument("--no-place", action="store_true",
+                    help="発話から水揚げした地区を探さない（地区はいつも船台帳の district）")
     args = ap.parse_args()
 
     masters = load_masters()
@@ -184,6 +195,7 @@ def main() -> None:
     duration = vid.get("duration_s") or ev.get("duration_s") or 0.0
     notes: list[str] = []
     ai = ClaudeJSON(AI_CACHE, use_cache=not args.no_cache)
+    places = None if args.no_place else load_index(masters["brands"])  # 水揚げした地区（AI は使わない）
 
     # 水揚げ：締め方の言葉は無いが、魚の名前と量がある発話（締めの文のほかに数字があるときだけ探す）
     found_landings = []
@@ -339,6 +351,11 @@ def main() -> None:
         if br:
             for reason in br.reasons:
                 notes.append(f"{label}の{reason}ため要確認")
+        # 水揚げした地区：「その他」は全部の発話をつないだ transcript ではなく、魚の名前があった発話で探す
+        place_text = k["segment_text"] if k["kind"] == OTHER_KIND else (k.get("utterance_text") or k["segment_text"])
+        district, district_source, place_reason = resolve_place(places, place_text, vessel.get("district"))
+        if place_reason:
+            notes.append(f"{label}の地区：{place_reason}ため要確認")
 
         events.append({
             "time": iso(kt),
@@ -356,6 +373,8 @@ def main() -> None:
             "brand_heard": br.heard if br else None,
             "temp_readings": [{"use": use, "video_time_s": f["time_s"], "frame": f["file"], **readings[f["file"]].to_dict()}
                               for use, fs in (("kill", p["kill_frames"]), ("cooling", p["cooling_frames"])) for f in fs],
+            "district": district,                   # 水揚げした地区（声から／船台帳から）
+            "district_source": district_source,     # "spoken" / "vessel"
         })
 
     # 水揚げ（landings）。同じ発話の締めと同じ魚なら、締めの記録なので入れない（二重に数えない）
@@ -374,6 +393,9 @@ def main() -> None:
             continue
         at_s, sentence = locate_heard(seg, r.heard)
         lt = real(at_s)
+        district, district_source, place_reason = resolve_place(places, sentence, vessel.get("district"))
+        if place_reason:
+            notes.append(f"{lt:%H:%M:%S}の水揚げ（{r.brand_name or r.heard or '魚 不明'}）の地区：{place_reason}ため要確認")
         landings.append({
             "brand_cd": r.brand_cd,
             "brand_heard": r.heard,
@@ -382,6 +404,8 @@ def main() -> None:
             "time": iso(lt),
             "transcript": sentence,
             "video_time_s": round(at_s, 2),
+            "district": district,
+            "district_source": district_source,
         })
         for reason in r.reasons:
             notes.append(f"{lt:%H:%M:%S}の水揚げ（{r.brand_name or r.heard or '魚 不明'}）の{reason}ため要確認")
@@ -430,10 +454,10 @@ def main() -> None:
     for e in events:
         temp = f"{e['fish_surface_temp_c']}℃（{e['temp_source']}）" if e["fish_surface_temp_c"] is not None else "温度 要確認"
         print(f"  {e['time'][11:19]}  {e['action']}  {e['brand_name'] or '銘柄 要確認'}  "
-              f"{str(e['count']) + '本' if e['count'] else '本数 要確認'}  {temp}  冷えていく様子 {len(e['cooling'])}点")
+              f"{str(e['count']) + '本' if e['count'] else '本数 要確認'}  {temp}  冷えていく様子 {len(e['cooling'])}点  {place_label(e)}")
     for la in landings:
         print(f"  {la['time'][11:19]}  水揚げ  {la['brand_heard'] or '魚 要確認'}  "
-              f"{la['quantity'] if la['quantity'] is not None else '量 要確認'}{la['unit'] or ''}")
+              f"{la['quantity'] if la['quantity'] is not None else '量 要確認'}{la['unit'] or ''}  {place_label(la)}")
     print(f"API を呼んだ回数：温度 {reader.calls} 回、銘柄・紹介文・水揚げ {ai.calls} 回")
 
     if args.dry_run:

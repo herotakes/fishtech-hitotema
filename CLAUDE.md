@@ -68,7 +68,7 @@
   - `fishing_type` 登録上の漁業種類（文字のまま。漁CDとは別）／`launched_on` 進水年月（`YYYY-MM`）
   - `dimensions_m` 主要寸法（m）：`{"length", "breadth", "depth"}`
   - `home_port` 根拠地（県の表・漁船登録の言い方。画面でも「根拠地」と出す。`port` と違うことがある）／`coop_branch` 所属する漁協の支所
-  - `district` 県の水揚げデータの地区（例：`"珠洲市"`。分からなければ `null`）。漁獲量ダッシュボード（catch_live.html）で船の地区に印を付けるのに使う。`data/catch_mock.json` の地区に無い名前だと build_site_data.py が止まる
+  - `district` 県の水揚げデータの地区（例：`"珠洲市"`。分からなければ `null`）。声で漁港・市町の名前を言わなかったときの、水揚げした地区（締め・水揚げの `district`）になる。`data/catch_mock.json` の地区に無い名前だと build_site_data.py が止まる
   - `fishing_method_cds` その船の漁法の漁CDの配列（例：`["100"]`）
   - 次の3つは県の表の項目ではなく、**漁協が聞き取って登録する項目**（船のページ vessel.html で使う）
     - `fisher_comment` 漁師のいつものひと言（記録ごとのひと言は記録の `fisher_comment`）
@@ -143,6 +143,11 @@
 - 水揚げ（`ai_text.find_landings`）：締めの文のほかに数字があるときだけ、全部の発話をまとめて1回問い合わせ、締め方の言葉が無く魚の名前と量がある発話を `landings` に入れる。同じ発話の締めと同じ魚は入れない（二重に数えない）。時刻は単語ごとの秒数で、魚の名前を言い始めた時刻
   - 締めの言葉が無い動画：量のある発話は水揚げ、残りの発話に魚の名前があれば今までどおり「その他」。両方無ければ止める。水揚げだけのときは events が空の記録になる
   - `--no-landings` で水揚げを探さない（今までどおり）
+- 水揚げした地区（`src/place_names.py`。AI は使わない）：締め・水揚げの文に漁港名か市町名（`data/catch_mock.json` の districts の district・port。「市」「町」「港」を省いた形も）があれば、その地区を `events[]`・`landings[]` の `district` に書き、`district_source: "spoken"`。無ければ船台帳の `district`（`"vessel"`）
+  - 文字のままと、ひらがなの読みの両方で照らし合わせる。読みで当てるのは3文字以上か「市・町・港」まで含めた名前だけ。「能登」「加賀」だけでは当てない。照らし合わせる前に銘柄マスタの魚の名前と「○○市場」を外す（「スズキ」が珠洲に、「金沢市場へ」が金沢市に当たらないように）
+  - 地図に無い地名（「○○港」「○○漁港」「○○市」）や、1つの文に地区が2つ以上 → 船台帳の地区にして review_notes に要確認
+  - 「その他」は、全部の発話をつないだ transcript ではなく、魚の名前があった発話で探す
+  - `--no-place` でいつも船台帳の地区（record.html の表示は変わらない。漁港は船台帳の port のまま）
 - 紹介文（`src/ai_text.py`）：記録の事実だけを渡す。記録に無い数字は要確認。`text_generated`（`{"by": "ai", "model", "generated_at", "reviewed"}`）に印を残す
 - 時刻：`recording_start`（`--start` で上書き）＋動画内の秒数
 - API の呼び出しは `src/claude_client.py` にまとめ、結果を `output/temp_cache.json`・`output/ai_cache.json` に残す（同じものは二度送らない）
@@ -150,10 +155,11 @@
 
 ### 会場の合計（src/tally.py）
 `python src/tally.py <記録ID>` で記録の魚を `docs/records/tally.json`（漁獲量ダッシュボードの「今日の会場で記録された魚」が読む）に足す。`--dry-run` で書かずに見る、`--push` で tally.json だけをコミットして push、`--reset` で空にする（本番の朝に `--reset --push`）
-- 形：`{"updated_at", "records": [記録ID…], "items": [{"record_id", "vessel_id", "district", "kind": "kill" | "landing", "action", "brand_cd", "brand_heard", "quantity", "unit", "count_assumed", "time"}]}`。同じ記録IDは二度足さない
+- 形：`{"updated_at", "records": [記録ID…], "items": [{"record_id", "vessel_id", "district", "district_source", "kind": "kill" | "landing", "action", "brand_cd", "brand_heard", "quantity", "unit", "count_assumed", "time"}]}`。同じ記録IDは二度足さない
 - 締め（kind `"kill"`）は言った本数。本数が null なら「1本」として足し、`count_assumed: true`（画面は「1本（本数 要確認）」）。締め方「その他」は足さない
 - 水揚げ（kind `"landing"`）は言った量と単位のまま。キロへの換算は画面で `data/catch_mock.json` の species の `kg_per_piece`（1本あたりの目安の重さ。仮の値）を使う。species に無い魚の「本」はキロに入れない（「重さの目安なし」）
 - 締めた魚を最後に言い直すと、別のものとして足される（会場の注意書きで「締めた魚は最後に言い直さない」と案内する）
+- `district`・`district_source` は記録の events／landings のもの。前に作った記録で無ければ船台帳の district（`"vessel"`）
 
 ### 確認を付ける（src/certify.py）
 `python src/certify.py <記録ID>` で `confirmed_by_fisher` と `certified_by_coop` を true にする（`--fisher`／`--coop` で片方だけ、`--undo` で外す）。両方そろうと `text_generated.reviewed` も true になる。latest.json が同じ記録ならそろえて直す
@@ -217,10 +223,15 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 
 漁獲量ダッシュボード（12/12 の Touch 用。見た目は design/catch_mock.html。「県全体の数字 → 漁師の1箱」への入口）：
 - `docs/catch.html`：固定の数字。地図（手描きの SVG）・魚種と表示（「金沢へ集まる」／「地区ごと」）の切り替え・右の表。「モック・仮の数字」と必ず出す
-- `docs/catch_live.html?id=latest`：同じ地図に録画の記録（record.html と同じ `?id=` の決まり）を重ねる。船の `district` から金沢へ朱色の線1本（太さは量に比例させない目印）、札と点線、表に「◀ この船」
+- `docs/catch_live.html?id=latest`：**県の仮の数字（values）は使わず**、会場で記録した魚（`records/tally.json`）だけで同じ地図を描く（catch_mock.json は地区の位置・代表の漁港・魚種の名前と `kg_per_piece` だけ使う）。「いま撮った記録」の欄は `?id=` の記録（record.html と同じ決まり）
+  - 「金沢へ集まる」：記録がある地区だけ、代表の漁港から金沢へ線。太さはその地区の会場の合計（キロ）で段階的に（0→5、10kg 未満→7、50kg 未満→10、200kg 未満→14、それ以上→18）。記録が無い地区は点と名前だけ
+  - 朱色の線・札・輪は、tally.json の一番新しい記録（`records` の最後の記録ID）の地区。ほかの記録の線は海の色。tally.json が空なら朱色は出さない
+  - 「地区ごと」：記録がある地区だけ円（大きさ＝合計kg）。押すとその地区の魚ごとの内訳。右の表も記録がある地区だけ
+  - 魚種のボタン：「全部」＋会場で記録された魚種だけ（species に無い魚は聞こえた名前で）
+  - 何も記録が無いとき：線も円も無しで「まだ記録がありません。魚と量を言って撮ってみてください」
 - 数字は `data/catch_mock.json`（形：`is_mock, note, year, unit, source, hub, species[{key, label, brand_cds}], districts[{district, port, lat, lon, label_dx, label_dy, label_anchor, values}], other{label, values}`。`values.etc` は6魚種以外で「全部」の合計にだけ入る）。build_site_data.py で `docs/data/` に書き出す。県の実データを集計したら同じ形に差し替える
-- 部品は `docs/catch.js`・`docs/catch.css`（2ページで共通）
-- catch_live.html の「今日の会場で記録された魚」：`records/tally.json` を30秒ごとに読み直し、合計（キロの目安）＝締めた魚＋水揚げ、締めた割合、魚ごとの表、最近の記録3件を出す。県の数字（トン）とは混ぜない。朱色の線の太さは、その地区の会場の合計（キロ）で段階的に太くする（0→5、10kg 未満→7、50kg 未満→10、200kg 未満→14、それ以上→18）
+- 部品は `docs/catch.js`・`docs/catch.css`（2ページで共通。catch.html は `Catch.start`、catch_live.html は `Catch.live`）
+- catch_live.html の「今日の会場で記録された魚」：`records/tally.json` を30秒ごとに読み直し、合計（キロの目安）＝締めた魚＋水揚げ、締めた割合（締めた魚が0本なら「締めた魚はまだありません」）、魚ごとの表、最近の記録3件を出す。「本数を言わなかった締めは1本として数えています」は count_assumed の記録があるときだけ。県の数字（トン）とは混ぜない
 - 戻し方は `design/ロールバック手順.md`
 
 ## デモのモード（事前モード／ライブモード）
@@ -243,7 +254,7 @@ python src/process_images.py --vessel V001 --dry-run   # 書き出さずに結�
 
 - 待ち時間は合計で数分かかる見込み。その間はPCの画面で処理の進み具合や先に出た結果を見せられるようにする
 - 同期が来ないときの予備として、USBケーブルで動画をPCに移して同じ処理を手動で実行できるようにしておく
-- 監視は `python src/watch_inbox.py`（inbox は .env の `INBOX_DIR`、`--no-push` でリハーサル、`--once <動画>` で1本だけ）。大きさが10秒変わらず開けるようになったら `output/<動画名>/` にコピーしてから処理し、run_step1.py → process_video.py `--mode live` → tally.py → switch_mode.py live `--push`（tally.json も一緒に push）を呼ぶ。tally.py が失敗しても公開は続ける。水揚げだけの記録は latest.json を変えず、tally.py `--push` で会場の合計だけを公開する。`--no-tally`・`--no-landings` で止められる。失敗したら latest.json は変えない。締めの言葉が無くても魚の名前があれば「その他」で公開し、魚の名前も無い動画は公開しない。使い方は README
+- 監視は `python src/watch_inbox.py`（inbox は .env の `INBOX_DIR`、`--no-push` でリハーサル、`--once <動画>` で1本だけ）。大きさが10秒変わらず開けるようになったら `output/<動画名>/` にコピーしてから処理し、run_step1.py → process_video.py `--mode live` → tally.py → switch_mode.py live `--push`（tally.json も一緒に push）を呼ぶ。tally.py が失敗しても公開は続ける。水揚げだけの記録は latest.json を変えず、tally.py `--push` で会場の合計だけを公開する。`--no-tally`・`--no-landings`・`--no-place` で止められる。失敗したら latest.json は変えない。締めの言葉が無くても魚の名前があれば「その他」で公開し、魚の名前も無い動画は公開しない。使い方は README
 
 ## 注意
 - このリポジトリは公開する可能性がある。APIキーは .env に置き、コミットしない

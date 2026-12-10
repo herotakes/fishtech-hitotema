@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="13">
+<meta name="app-version" content="14">
 <meta name="apple-mobile-web-app-title" content="send鮮度">
 <meta name="application-name" content="send鮮度">
-<title>漁獲量ダッシュボード（いま撮った記録）｜send鮮度</title>
-<link rel="stylesheet" href="common.css?v=13">
-<link rel="stylesheet" href="catch.css?v=13">
+<title>漁獲量ダッシュボード（今日の会場の記録）｜send鮮度</title>
+<link rel="stylesheet" href="common.css?v=14">
+<link rel="stylesheet" href="catch.css?v=14">
 </head>
 <body>
 <header class="cx-head">
-  <h1>県の水揚げの地図に、いま撮った1箱を重ねる<span class="cx-mock" id="cx-mock" hidden>モック・仮の数字</span></h1>
-  <p>県の水揚げデータ（地区ごと・月ごとの合計）を地図にしたイメージ。<span id="cx-year">2025</span>年</p>
-  <p class="cx-nav"><a href="catch.html?v=13">← 県の数字だけを見る</a></p>
+  <h1>今日の会場で記録された魚は、どこで揚がり、金沢へ集まるか</h1>
+  <p>会場で撮った記録（声で言った魚と量・漁港）だけで描いています。県の数字は使っていません。</p>
+  <p class="cx-nav"><a href="catch.html?v=14">← 県の数字（仮）の地図を見る</a></p>
 </header>
 
 <section class="cx-rec" id="cx-rec"><h2>いま撮った記録</h2><p class="muted">読み込み中…</p></section>
@@ -30,22 +30,22 @@
 </div>
 
 <div class="cx-wrap">
-  <div class="cx-fig"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図。いま撮った記録の船の地区に印"></svg></div>
+  <div class="cx-fig"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図。今日の会場で記録された魚の地区から金沢への線"></svg></div>
   <div class="cx-panel" id="cx-panel"></div>
 </div>
 <div id="error" class="cx-foot"></div>
 
 <section class="cx-fisher">
-  <h2>この地図に、漁師の名前はありません</h2>
-  <p>県の数字は地区ごとの合計。send鮮度の記録は1箱ごと・漁師ごと。同じ地図の上で並べると違いが分かる。</p>
-  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=13">この1箱を見る</a>
-  <a class="cx-sub" href="catch.html?v=13">県の数字だけを見る</a>
+  <h2>この地図の線は、1つ1つが漁師の記録です</h2>
+  <p>県の数字は月ごと・地区ごとの合計で、どの船の魚かは入っていません。この地図は、会場で撮った1箱ごと・漁師ごとの記録を足して描いています。</p>
+  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=14">この1箱を見る</a>
+  <a class="cx-sub" href="catch.html?v=14">県の数字（仮）の地図を見る</a>
 </section>
 
-<p class="cx-foot" id="cx-foot"></p>
+<p class="cx-foot" id="cx-foot">地区は、声で言った漁港・市町の名前から（言わなければ船台帳の地区）。線と円は地区の代表の漁港の位置から引いています。キロは目安です。地図の輪郭は簡略化したイメージです。</p>
 
-<script src="common.js?v=13"></script>
-<script src="catch.js?v=13"></script>
+<script src="common.js?v=14"></script>
+<script src="catch.js?v=14"></script>
 <script>
 (async function () {
   const { esc, getJson, fmtTime } = H;
@@ -63,7 +63,7 @@
 
   let data;
   try {
-    data = await getJson("data/catch_mock.json");
+    data = await getJson("data/catch_mock.json");  // 地区の位置・代表の漁港・魚種の名前と kg_per_piece だけ使う（values は使わない）
   } catch (err) {
     $("error").innerHTML = `<div class="error">${esc(err.message)}</div>`;
     $("cx-rec").innerHTML = "";
@@ -72,29 +72,34 @@
 
   const brands = await getJson("data/brands.json").catch(() => []);
   const brandName = Object.fromEntries(brands.map((b) => [b.brand_cd, b.display_name]));
+  const vessels = await getJson("data/vessels.json").catch(() => []);
+  const vesselOf = (vid) => vessels.find((v) => v.vessel_id === vid) || {};
+
+  // 地図は会場の記録（tally.json）だけで描く。いま撮った記録（latest.json）が読めなくても出す
+  startVenue(Catch.live({ data }));
 
   const recBox = $("cx-rec");
-  let rec, vessels;
+  let rec;
   try {
-    [rec, vessels] = await Promise.all([getJson(recordUrl), getJson("data/vessels.json")]);
+    rec = await getJson(recordUrl);
   } catch (err) {
-    recBox.innerHTML = `<h2>いま撮った記録</h2><div class="error">記録を読み込めませんでした（${esc(err.message)}）。県の数字だけを出しています。</div>`;
-    startVenue(Catch.start({ data }), null);
+    recBox.innerHTML = `<h2>いま撮った記録</h2><div class="error">記録を読み込めませんでした（${esc(err.message)}）。</div>`;
     return;
   }
 
-  const vessel = vessels.find((v) => v.vessel_id === rec.vessel_id) || {};
+  const vessel = vesselOf(rec.vessel_id);
   const events = rec.events || [];
   const e = events[0] || {};
   const heard = String(e.brand_heard ?? "").trim();
-  const fishName = e.brand_cd && brandName[e.brand_cd] ? brandName[e.brand_cd] : heard;
-  const fishHtml = e.brand_cd && brandName[e.brand_cd] ? esc(fishName)
+  const fishHtml = e.brand_cd && brandName[e.brand_cd] ? esc(brandName[e.brand_cd])
     : heard ? `${esc(heard)}<span class="cx-heard">${HEARD_NOTE}</span>` : CHECK;
   const isOther = e.action === OTHER;
   const action = e.action ? (isOther ? "その他（要確認）" : e.action) : "";
   const countText = e.count != null ? `${e.count}本` : "";
   const timeText = e.time ? fmtTime(e.time) : "";
-  const district = vessel.district || null;
+  // 水揚げした地区：記録にあればそれ（声から／船台帳から）、無ければ船台帳
+  const district = e.district !== undefined ? e.district : vessel.district || null;
+  const spoken = e.district_source === "spoken";
   const live = rec.data_mode === "live";
 
   // いま撮った記録の欄
@@ -102,33 +107,20 @@
     <dl>
       <dt>船名</dt><dd>${esc(vessel.vessel_name) || CHECK}</dd>
       <dt>漁師</dt><dd>${esc(vessel.fisher_name) || CHECK}</dd>
-      <dt>漁港</dt><dd>${esc(vessel.port) || CHECK}（${district ? esc(district) : "地区は船台帳に未登録"}）</dd>
+      <dt>漁港</dt><dd>${spoken ? `${esc(district)}（声で言った地区。船の漁港は${esc(vessel.port) || "未登録"}）`
+        : `${esc(vessel.port) || CHECK}（${district ? esc(district) : "地区は船台帳に未登録"}）`}</dd>
       <dt>魚</dt><dd>${fishHtml}${events.length > 1 ? `<span class="muted">（ほか${events.length - 1}件の記録）</span>` : ""}</dd>
       <dt>締め方</dt><dd>${action ? esc(action) : CHECK}</dd>
       <dt>本数</dt><dd>${countText || CHECK}</dd>
       <dt>${isOther ? "記録した時刻" : "締めた時刻"}</dt><dd>${timeText ? esc(timeText) : CHECK}</dd>
     </dl>
-    <a class="cx-btn" href="${esc(recordLink)}">この1箱を見る</a>
-    ${district ? "" : '<p class="note">この船の地区が船台帳に無いため、地図には重ねていません。</p>'}`;
-
-  // 最初の魚の銘柄CDが魚種にあれば、その魚種を選んだ状態にする
-  const sp = data.species.find((s) => e.brand_cd && s.brand_cds.includes(String(e.brand_cd)));
-
-  // 地図の札：船名／「ブリ 神経締め」／「本数 要確認 12/8 09:41」
-  const shortFish = fishName ? (e.brand_cd && brandName[e.brand_cd] ? fishName : `${fishName}（要確認）`) : "魚 要確認";
-  const line2 = [shortFish, action || "締め方 要確認"].join(" ");
-  const line3 = [countText || "本数 要確認", timeText].filter(Boolean).join(" ");
-  const mark = district ? { district, lines: [vessel.vessel_name || rec.vessel_id || "この船", line2, line3] } : null;
-
-  startVenue(Catch.start({ data, mark, species: sp ? sp.key : "all" }), district);
+    <a class="cx-btn" href="${esc(recordLink)}">この1箱を見る</a>`;
 
   // ---- 今日の会場で記録された魚（records/tally.json。src/tally.py が足す）。県の数字（トン）とは混ぜない ----
-  function startVenue(mapCtl, myDistrict) {
+  function startVenue(mapCtl) {
     const REFRESH_MS = 30000; // 30秒ごとに読み直す（ページを開いたままでも増えていく）
     const speciesOf = (cd) => data.species.find((s) => cd && s.brand_cds.includes(String(cd)));
     const fmtKg = (kg) => (kg >= 10 ? Math.round(kg).toLocaleString() : String(Math.round(kg * 10) / 10));
-    // 朱色の線の太さ：その地区の会場の合計（キロの目安）で段階的に太くする。上限 18
-    const widthFor = (kg) => (kg <= 0 ? 5 : kg < 10 ? 7 : kg < 50 ? 10 : kg < 200 ? 14 : 18);
 
     const usable = (it) => it.quantity != null && (it.unit === "本" || it.unit === "kg");
     const kgOf = (it) => {  // null：重さの目安が出ない
@@ -145,6 +137,33 @@
       if (it.unit === "kg") return `${it.quantity}キロ`;
       if (it.unit === "本") return `${it.quantity}本`;
       return `${it.quantity}${it.unit || ""}（単位 要確認）`;
+    };
+    // 地図の魚種：species にあればその key、無ければ銘柄CD か聞こえた名前
+    const spOf = (it) => {
+      const s = speciesOf(it.brand_cd);
+      if (s) return [s.key, s.label];
+      if (it.brand_cd) return [`cd:${it.brand_cd}`, brandName[it.brand_cd] || `銘柄CD ${it.brand_cd}`];
+      if (it.brand_heard) return [`heard:${it.brand_heard}`, `${it.brand_heard}（要確認）`];
+      return ["?", "魚 要確認"];
+    };
+    const mapRows = (items) => items.map((it) => {
+      const [sp, spLabel] = spOf(it);
+      return { district: it.district || null, sp, spLabel, kg: kgOf(it), kind: it.kind, quantity: it.quantity,
+               unit: it.unit, usable: usable(it), assumed: !!it.count_assumed };
+    });
+    // 一番新しい記録（records の最後の記録ID）の地区と、地図の札（船名／「ブリ 神経締め」／「3本 12/12 10:15」）
+    const latestOf = (t, items) => {
+      const ids = t && Array.isArray(t.records) ? t.records : [];
+      const last = ids[ids.length - 1];
+      const mine = items.filter((it) => it.record_id === last);
+      const districts = [...new Set(mine.map((it) => it.district).filter(Boolean))];
+      if (!mine.length || !districts.length) return null;
+      const it = mine.find((x) => x.district === districts[0]);
+      const v = vesselOf(it.vessel_id);
+      const fish = it.brand_cd && brandName[it.brand_cd] ? brandName[it.brand_cd] : it.brand_heard ? `${it.brand_heard}（要確認）` : "魚 要確認";
+      const more = mine.length > 1 ? ` ほか${mine.length - 1}件` : "";
+      return { districts, lines: [v.vessel_name || it.vessel_id || "船 要確認", `${fish} ${it.action || ""}`.trim(),
+        [amount(it), it.time ? fmtTime(it.time) : ""].filter(Boolean).join(" ") + more] };
     };
     const piecesText = (n, assumed) => (assumed && n === assumed && n === 1 ? "1本（本数 要確認）"
       : assumed ? `${n}本（うち${assumed}本は本数 要確認）` : `${n}本`);
@@ -184,13 +203,19 @@
       const head = `<h2>今日の会場で記録された魚<span class="cx-upd">${t && t.updated_at ? `更新 ${esc(fmtTime(t.updated_at))}・` : ""}30秒ごとに読み直します</span></h2>`;
       if (!items.length) {
         box.innerHTML = `${head}<p class="cx-empty">まだ記録がありません</p>${NOTES}`;
-        mapCtl.setMineWidth(widthFor(0));
+        mapCtl.update([], null);
         return;
       }
       const s = total(items);
       const all = s.killKg + s.landKg;
       const ratio = all > 0 ? s.killKg / all : null;
       const ratioText = ratio == null ? "—" : ratio > 0 && Math.round(ratio * 10) === 0 ? "1割未満" : `約${Math.round(ratio * 10)}割`;
+      // 締めた魚が0本のときは割合を出さない
+      const ratioLine = s.killPieces === 0 ? "締めた魚はまだありません"
+        : `記録した魚のうち、締めたのは <b>${ratioText}</b>（キロの目安で）`;
+      // 「1本として数えています」は本数を言わなかった締めがあるときだけ
+      const noteText = [s.assumed ? "本数を言わなかった締めは1本として数えています" : "",
+        s.unsure ? `単位が「本」「キロ」でない・量が無い ${s.unsure}件は合計に入れていません` : ""].filter(Boolean).join("。");
       const rows = [...s.fish.values()].sort((a, b) => b.kg - a.kg).map((f) => `<tr>
           <td>${nameHtml(f.it)}</td>
           <td>${f.killPieces ? esc(piecesText(f.killPieces, f.assumed)) : "—"}</td>
@@ -200,13 +225,11 @@
           <span class="cx-t">${it.time ? esc(fmtTime(it.time)) : ""}</span>${nameHtml(it)}　${esc(amount(it))}　<span class="cx-act${it.kind === "landing" ? " land" : ""}">${esc(it.action || "締め方 要確認")}</span></li>`).join("");
       box.innerHTML = `${head}
         <p class="cx-vtotal">合計 <b>${fmtKg(all)}kg</b>（目安）＝ 締めた魚 ${s.killPieces}本（${fmtKg(s.killKg)}kg）＋ 水揚げ ${fmtKg(s.landKg)}kg</p>
-        <p class="note">本数を言わなかった締めは1本として数えています${s.unsure ? `。単位が「本」「キロ」でない・量が無い ${s.unsure}件は合計に入れていません` : ""}</p>
-        <p class="cx-ratio">記録した魚のうち、締めたのは <b>${ratioText}</b>（キロの目安で）</p>
+        ${noteText ? `<p class="note">${esc(noteText)}</p>` : ""}
+        <p class="cx-ratio">${ratioLine}</p>
         <div class="cx-tbl"><table><thead><tr><th>魚</th><th>締めた本数</th><th>水揚げ</th><th>キロの目安</th></tr></thead><tbody>${rows}</tbody></table></div>
         <h3>最近の記録</h3><ul class="cx-recent">${recent}</ul>${NOTES}`;
-      const mine = items.filter((it) => myDistrict && it.district === myDistrict);
-      const mineKg = mine.reduce((a, it) => a + (it.kind && usable(it) ? kgOf(it) || 0 : 0), 0);
-      mapCtl.setMineWidth(widthFor(mineKg));
+      mapCtl.update(mapRows(items), latestOf(t, items));
     }
 
     load();

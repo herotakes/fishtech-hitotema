@@ -11,6 +11,8 @@
   締め方「その他」（締めたかどうか要確認。量を言わなかった魚）は足さない
 - 水揚げ（landings。kind "landing"）：言った量と単位（"本" / "kg"。それ以外の単位や量が無いものも残すが、画面の合計には入れない）
 - 同じ記録IDは二度足さない（締めた魚を最後に言い直したものは、別の記録として足される。会場の注意書きで案内する）
+- 地区：記録の events／landings の district・district_source（声から "spoken"／船台帳から "vessel"）をそのまま書く。
+  前に作った記録で district が無ければ、船台帳の district（"vessel"）
 - キロへの換算（「本」→ kg）は画面でする（data/catch_mock.json の species の kg_per_piece）。ここでは言ったままの量を残す
 """
 from __future__ import annotations
@@ -64,17 +66,24 @@ def find_record(arg: str) -> dict:
 def items_of(record: dict) -> list[dict]:
     vessels = {v["vessel_id"]: v for v in json.loads((DATA / "vessels.json").read_text(encoding="utf-8"))}
     vessel = vessels.get(record.get("vessel_id")) or {}
-    base = {"record_id": record["record_id"], "vessel_id": record.get("vessel_id"), "district": vessel.get("district")}
+    base = {"record_id": record["record_id"], "vessel_id": record.get("vessel_id")}
+
+    def place(x: dict) -> dict:
+        # 水揚げした地区：記録にあればそれ（声から／船台帳から）。前に作った記録で無ければ船台帳の district
+        if "district" in x:
+            return {"district": x.get("district"), "district_source": x.get("district_source") or "vessel"}
+        return {"district": vessel.get("district"), "district_source": "vessel"}
+
     items = []
     for e in record.get("events") or []:
         if e.get("action") == OTHER_KIND:
             continue  # 締めたかどうか要確認のため足さない
         count = e.get("count")
-        items.append({**base, "kind": "kill", "action": e.get("action"), "brand_cd": e.get("brand_cd"),
+        items.append({**base, **place(e), "kind": "kill", "action": e.get("action"), "brand_cd": e.get("brand_cd"),
                       "brand_heard": e.get("brand_heard"), "quantity": count if count else 1, "unit": "本",
                       "count_assumed": not count, "time": e.get("time")})
     for la in record.get("landings") or []:
-        items.append({**base, "kind": "landing", "action": LANDING_ACTION, "brand_cd": la.get("brand_cd"),
+        items.append({**base, **place(la), "kind": "landing", "action": LANDING_ACTION, "brand_cd": la.get("brand_cd"),
                       "brand_heard": la.get("brand_heard"), "quantity": la.get("quantity"), "unit": la.get("unit"),
                       "count_assumed": False, "time": la.get("time")})
     return items
@@ -85,7 +94,9 @@ def describe(item: dict) -> str:
     amount = f"{q}{'キロ' if item['unit'] == 'kg' else item['unit'] or ''}" if q is not None else "量 要確認"
     if item["count_assumed"]:
         amount = "1本（本数 要確認）"
-    return f"  {(item['time'] or '')[11:16]}  {item['action'] or '締め方 要確認'}  {item['brand_heard'] or item['brand_cd'] or '魚 要確認'}  {amount}"
+    src = "声から" if item.get("district_source") == "spoken" else "船台帳"
+    return (f"  {(item['time'] or '')[11:16]}  {item['action'] or '締め方 要確認'}  "
+            f"{item['brand_heard'] or item['brand_cd'] or '魚 要確認'}  {amount}  {item.get('district') or '地区 未登録'}（{src}）")
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
