@@ -357,7 +357,30 @@ python src/tally.py R20261212-V001-03 --push     # 足して、tally.json だけ
 ## QR を作る（make_qr.py）
 
 ```
-python src/make_qr.py
+py src/make_qr.py                              # 5種類を全部作る（見本の記録は R20261201-V001-01）
+py src/make_qr.py --sample R20261201-V001-01   # 見本の箱のQR に使う記録IDを指定する
+py src/make_qr.py --no-icon                    # 真ん中のイラスト無しで作る
 ```
 
-`output/qr/` に、箱のQR（`record.html?id=latest`）と船ごとのQR（`vessel.html?id=<船ID>`）を PNG で作ります。300dpi で印刷すると約5cm角です。QR には `?v=` を付けません（印刷し直さないため）。
+`output/qr/` に PNG で作ります（コミットしない）。300dpi で印刷すると約5cm角です。QR には `?v=` を付けません（印刷し直さないため）。
+
+| QR | 開く画面 | ファイル名 | 下の文字 | イラスト |
+|---|---|---|---|---|
+| 箱のQR（ライブ） | `record.html?id=latest` | `box_latest.png` | 箱のQR（ライブ） | 魚 |
+| 箱のQR（見本） | `record.html?id=<記録ID>` | `box_sample_<記録ID>.png` | 箱のQR（見本） | 魚 |
+| 船のQR | `vessel.html?id=<船ID>` | `vessel_<船ID>.png`（台帳の全部の船） | 船のQR V001 十一月幸丸（仮） | 船 |
+| ダッシュボード（ライブ） | `catch_live.html?id=latest` | `dashboard_live.png` | ダッシュボード（ライブ） | 棒グラフ |
+| ダッシュボード（見本） | `catch.html` | `dashboard_sample.png` | ダッシュボード（見本） | 棒グラフ |
+
+- `--sample` の記録は `docs/records/prepared/<記録ID>.json` にあるもの。無ければ何も作らずに止まります
+- 誤り訂正は H。真ん中に白い角丸の四角（QR の模様の幅の約2割）を敷いて、イラストを描きます（画像ファイルは使わず Pillow で描く）
+- 作った QR は OpenCV（`opencv-python-headless`）で読み取って確かめます（そのままの大きさと 0.4倍に縮小したもの）。読めなければ、その QR だけイラストを 2割 → 1割5分 → 1割と小さくして作り直し、どの大きさで作ったかを表示します。1割でも読めなければイラスト無しで作り、警告を出します。OpenCV が無いときは確かめずに2割で作ります
+- 箱のQR（ライブ）と船のQR の URL は前と同じです（誤り訂正を変えたので模様は変わりましたが、前に印刷したものもそのまま使えます）
+
+### スマホで確かめる（印刷の前に）
+
+1. `py src/make_qr.py` を実行し、全部「読み取り OK」になっているか見る（警告があればその QR は印刷しない）
+2. `output/qr/` の PNG をパソコンの画面に出す（1枚ずつ開くか、並べて表示する）
+3. Android（カメラアプリ、または Google レンズ）と iPhone（カメラアプリ）で1枚ずつ読み、上の表の「開く画面」が開くか確かめる。箱のQR（見本）は「事前に処理したデータ」、箱のQR（ライブ）は latest.json の記録が出る
+4. 印刷したら、紙でも同じように読む（会場の明るさ・少し離れた距離でも）
+5. 読めないものがあれば、イラストを小さくして作り直す（`make_qr.py` の `ICON_RATIOS` の最初の値を 0.15 などにする）か、`--no-icon` で作る
