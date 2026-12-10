@@ -1,5 +1,21 @@
 {
-  "updated_at": "2026-12-10T12:37:58+09:00",
-  "records": [],
-  "items": []
+  "updated_at": "2026-12-11T00:20:45+09:00",
+  "records": [
+    "R20261211-V001-01"
+  ],
+  "items": [
+    {
+      "record_id": "R20261211-V001-01",
+      "vessel_id": "V001",
+      "district": "珠洲市",
+      "kind": "landing",
+      "action": "水揚げ",
+      "brand_cd": "5400",
+      "brand_heard": "イワシ、30キロ",
+      "quantity": 30,
+      "unit": "kg",
+      "count_assumed": false,
+      "time": "2026-12-11T00:19:36+09:00"
+    }
+  ]
 }
