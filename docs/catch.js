@@ -162,7 +162,7 @@ window.Catch = (() => {
   //   data   : data/catch_mock.json の中身（地区の位置・代表の漁港だけ使う）
   //   rows   : 記録1件ずつ [{ district, sp, spLabel, kg, kind, quantity, unit, usable, assumed }]
   //            sp は魚種の key（species に無い魚は "cd:<銘柄CD>" か "heard:<聞こえた名前>"）、kg は目安（出せなければ null）
-  //   latest : 一番新しい記録 { districts: [...], lines: ["船名", "ブリ 神経締め", "3本 12/12 10:15"] }。無ければ null（朱色を出さない）
+  //   latest : 一番新しい記録の地区 { districts: [...] }。無ければ null（朱色を出さない）。記録の中身の帯は catch_live.html が出す
   const LIVE_EMPTY = ["まだ記録がありません。", "魚と量を言って", "撮ってみてください"];
   const liveWidth = (kg) => (kg <= 0 ? 5 : kg < 10 ? 7 : kg < 50 ? 10 : kg < 200 ? 14 : 18);
   const fmtKg = (kg) => (kg >= 10 ? Math.round(kg).toLocaleString() : String(Math.round(kg * 10) / 10));
@@ -176,9 +176,6 @@ window.Catch = (() => {
     const panel = document.getElementById("cx-panel");
     const spEl = document.getElementById("cx-sp");
     const mdEl = document.getElementById("cx-md");
-    // 札は地図の下に足した海（陸地の一番南は y≈608）に置く。地図の範囲を下へ 100 伸ばす（catch_live.html の .cx-fig.lv と合わせる）
-    map.setAttribute("viewBox", "0 0 460 700");
-    const LTAG = { x: 8, y: 618, line: 20 };
 
     let rows = [], latest = null, sp = "all", md = "flow", sel = null;
 
@@ -241,19 +238,15 @@ window.Catch = (() => {
       }
       if (ring) radii.set(ring.d.district, Math.max(ring.r, radii.get(ring.d.district) || 0));
       D.forEach((d) => {
-        const [x, y, anchor] = labelAt(d, radii.get(d.district));
-        h += `<text class="cx-lbl lv${d === hub ? " big" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${esc(d.district)}</text>`;
+        const isNew = !!(ring && ring.d === d); // 朱色の輪の地区：名前の横に小さく「最新」
+        const [x, y, anchor] = labelAt(d, radii.get(d.district), isNew);
+        h += `<text class="cx-lbl lv${d === hub ? " big" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${esc(d.district)}${isNew ? '<tspan class="cx-new" dx="4">最新</tspan>' : ""}</text>`;
       });
       if (!any && !rows.length) { // 記録が無いときの文：地図の左上の海（輪島市より左。陸と地区の名前にかからない）
         h += `<g class="cx-live-empty">${LIVE_EMPTY.map((t, i) => `<text x="12" y="${32 + i * 24}">${esc(t)}</text>`).join("")}</g>`;
       }
-      if (ring && latest) {
-        h += `<circle class="cx-ring" cx="${X(ring.d.lon)}" cy="${Y(ring.d.lat)}" r="${ring.r.toFixed(1)}"/>`;
-        const lines = latest.lines.map((t, i) => `<text class="${i ? "t2" : "t1"}" x="${LTAG.x + 10}" y="${LTAG.y + 22 + i * LTAG.line}">${esc(t)}</text>`);
-        h += `<path class="cx-lead-line" d=""/><g class="cx-tag"><rect x="${LTAG.x}" y="${LTAG.y}" rx="6" width="10" height="${16 + latest.lines.length * LTAG.line}"/>${lines.join("")}</g>`;
-      }
+      if (ring) h += `<circle class="cx-ring" cx="${X(ring.d.lon)}" cy="${Y(ring.d.lat)}" r="${ring.r.toFixed(1)}"/>`;
       map.innerHTML = h;
-      if (ring && latest) fitTag(ring.d);
       map.querySelectorAll(".cx-dot").forEach((c) => {
         const f = () => { sel = c.dataset.n; draw(); };
         c.addEventListener("click", f);
@@ -263,25 +256,16 @@ window.Catch = (() => {
     }
 
     // 地区の名前の位置：円・輪があれば、その外側（半径＋6）に出す。左右は地区ごとの向き（label_anchor）。地図の端からはみ出すなら反対側
-    function labelAt(d, r) {
+    // isNew：名前の後ろに「最新」（11px・2文字＋間）が付くので、その分も幅に入れる
+    function labelAt(d, r, isNew) {
       const x = X(d.lon), y = Y(d.lat);
       if (!r) return [x + d.label_dx, y + d.label_dy, esc(d.label_anchor)];
-      const w = d.district.length * (d === hub ? 15 : 13);
+      const w = d.district.length * (d === hub ? 15 : 13) + (isNew ? 28 : 0);
       let anchor = d.label_anchor === "middle" ? "middle" : d.label_anchor;
       if (anchor === "end" && x - r - 6 - w < 2) anchor = "start";
       else if (anchor === "start" && x + r + 6 + w > 458) anchor = "end";
       if (anchor === "middle") return [x, y - r - 6, "middle"];
       return [anchor === "end" ? x - r - 6 : x + r + 6, y + 5, anchor];
-    }
-
-    // 札（左下の海）の幅を文字に合わせ、札の上の辺から朱色の地区へ点線を引く
-    function fitTag(d) {
-      const px = X(d.lon), py = Y(d.lat);
-      const texts = [...map.querySelectorAll(".cx-tag text")];
-      const w = Math.max(...texts.map((t) => t.getComputedTextLength()), 40) + 20;
-      map.querySelector(".cx-tag rect").setAttribute("width", w.toFixed(1));
-      const sx = Math.min(Math.max(px, LTAG.x + 12), LTAG.x + w - 12);
-      map.querySelector(".cx-lead-line").setAttribute("d", `M${sx.toFixed(1)},${LTAG.y} L${px.toFixed(1)},${py.toFixed(1)}`);
     }
 
     // 表の行：名前｜棒。内訳の文字は棒の下に出す（長くても枠からはみ出さないように折り返す）
