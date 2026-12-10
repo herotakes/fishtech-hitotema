@@ -1,5 +1,21 @@
 {
-  "updated_at": "2026-12-10T07:03:29+09:00",
-  "records": [],
-  "items": []
+  "updated_at": "2026-12-10T12:36:37+09:00",
+  "records": [
+    "R20261208-V001-01"
+  ],
+  "items": [
+    {
+      "record_id": "R20261208-V001-01",
+      "vessel_id": "V001",
+      "district": "珠洲市",
+      "kind": "kill",
+      "action": "神経締め",
+      "brand_cd": "23400",
+      "brand_heard": "ブリ",
+      "quantity": 1,
+      "unit": "本",
+      "count_assumed": true,
+      "time": "2026-12-08T09:41:59+09:00"
+    }
+  ]
 }
