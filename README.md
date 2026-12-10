@@ -242,6 +242,7 @@ python src/watch_inbox.py --vessel V002         # 船ID（既定は config/demo.
 python src/watch_inbox.py --settle 20           # 同期が終わったとみなすまでの秒数（既定 10）
 python src/watch_inbox.py --no-tally            # 会場の合計（tally.json）に足さない
 python src/watch_inbox.py --no-landings         # 水揚げを探さない（今までどおり「その他」だけ）
+py src/watch_inbox.py --no-place                # 声から水揚げした地区を探さない（地区はいつも船台帳）
 ```
 
 **準備**：`.env` に inbox の場所を書きます（`.env.example` を参照）。
@@ -324,16 +325,20 @@ INBOX_DIR=G:\マイドライブ\fish-demo\inbox
 
 ## 漁獲量ダッシュボード（Touch 用）
 
-県の水揚げの地図（地区ごとの量、金沢へ集まる流れ）に、録画から作った1箱の記録を重ねるページです。見た目は `design/catch_mock.html`。
+石川県の地図（地区ごとの量、金沢へ集まる流れ）のページです。見た目は `design/catch_mock.html`。
 
-- `catch.html`：固定の数字だけ（今は「モック・仮の数字」）
-- `catch_live.html?id=latest`：同じ地図に `records/latest.json` を重ねる（`?id=<記録ID>` で `records/prepared/` の記録も読める）。ライブで push したら、開き直すだけで新しい記録になる
+- `catch.html`：県の固定の数字だけ（今は「モック・仮の数字」）
+- `catch_live.html?id=latest`：**会場で記録した魚（`records/tally.json`）だけ**で同じ地図を描く（県の仮の数字は使わない）。30秒ごとに読み直す
+  - 記録がある地区だけ、代表の漁港から金沢へ線（太さはその地区の会場の合計キロで段階的に）。「地区ごと」は記録がある地区だけ円
+  - 朱色の線と札は、tally.json の一番新しい記録の地区（水揚げだけの動画でも、撮った人の地区が光る）。tally.json が空なら線も円も出さない
+  - 魚種のボタンは会場で記録された魚種だけ
+  - 「いま撮った記録」の欄は `records/latest.json`（`?id=<記録ID>` で `records/prepared/` の記録も読める）
 
 ローカルで見るときは `python src/serve.py` を起動して、`http://localhost:8000/catch.html?v=N` と `http://localhost:8000/catch_live.html?id=latest&v=N` を開きます（N は画面の一番下の「send鮮度 画面 vN」）。
 
 - 数字は `data/catch_mock.json`。直したら `python src/build_site_data.py` で `docs/data/` に書き出す
 - 県の実データに差し替えるときは、同じ形の JSON を作って `data/catch_mock.json` を置き換え、`is_mock` を `false` にする（「モック・仮の数字」の札が消える）
-- 船を地図に載せるには、船台帳 `data/vessels.json` の `district` に地区の名前（catch_mock.json の `district` と同じ書き方）を入れる。合わない名前だと build_site_data.py が止まる
+- 水揚げした地区は、声で言った漁港・市町の名前から決める（下の「水揚げした地区」）。言わなければ船台帳 `data/vessels.json` の `district`（catch_mock.json の `district` と同じ書き方。合わない名前だと build_site_data.py が止まる）
 - 戻し方は `design/ロールバック手順.md`
 
 ### 今日の会場で記録された魚（tally.py）
@@ -353,6 +358,20 @@ python src/tally.py R20261212-V001-03 --push     # 足して、tally.json だけ
 - 締めた魚を最後に言い直すと二重に数えるので、会場で「締めた魚は最後に言い直さない」と案内する
 - キロは目安（「本」は `data/catch_mock.json` の species の `kg_per_piece` でキロにする。species に無い魚の「本」はキロに入れない）
 - 同じ記録は二度足さない
+
+### 水揚げした地区（声から）
+
+「輪島 イワシ 30キロ」「七尾港でブリ 3本 神経締め」のように、魚の前後に漁港か市町の名前を言うと、その地区に記録します（記録の events・landings と tally.json の `district`、`district_source: "spoken"`）。言わなければ船台帳の地区（`"vessel"`。V001 は珠洲市）です。AI は使わず、`src/place_names.py` が名前を照らし合わせます。
+
+```
+py src/place_names.py "輪島 イワシ 30キロ" "七尾港でブリ3本 神経締め"   # 照らし合わせを試す
+py src/process_video.py output\<動画名> --vessel V001 --no-place        # 声から探さない（いつも船台帳）
+```
+
+- 当たる名前：`data/catch_mock.json` の districts の地区名と代表の漁港名、「市」「町」「港」を省いた形（輪島市・輪島・輪島港、蛸島漁港・蛸島 など）。ひらがな・カタカナで書かれても読みで当たる（「わじま」「ナナオ」）
+- 「能登」「加賀」だけでは当てない（能登町は「能登町」「小木」、加賀市は「加賀市」「橋立」）
+- 地図に無い地名（「富山港」など）や、1つの文に地区が2つ → 船台帳の地区にして要確認
+- record.html の表示は変わらない（漁港は船台帳の port のまま）
 
 ## QR を作る（make_qr.py）
 

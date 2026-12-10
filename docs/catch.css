@@ -100,3 +100,8 @@ body { overflow-x: clip; }
   .cx-wrap { grid-template-columns: minmax(0, 1fr); }
   .cx-fig { max-height: none; }
 }
+
+/* ライブ版（catch_live.html。Catch.live）：朱色はいちばん新しい記録の地区だけ。ほかの記録の線は海の色 */
+.cx-flow.lv { stroke: var(--sea); opacity: .7; }
+.cx-flowbg.lv { stroke: var(--sea); opacity: .12; }
+.cx-live-empty text { font-size: 15px; font-weight: 700; fill: var(--sub); }

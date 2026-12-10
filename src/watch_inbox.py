@@ -7,6 +7,7 @@
     python src/watch_inbox.py --vessel V002         # 船ID（既定は config/demo.json の live_vessel_id。無ければ V001）
     python src/watch_inbox.py --no-tally            # 会場の合計（tally.json）に足さない（OFF にするとき）
     python src/watch_inbox.py --no-landings         # 水揚げを探さない。今までどおり「その他」だけ（OFF にするとき）
+    python src/watch_inbox.py --no-place            # 発話から水揚げした地区を探さない。地区はいつも船台帳の district（OFF にするとき）
 
 - inbox の場所は .env の INBOX_DIR（例：G:\\マイドライブ\\fish-demo\\inbox）
 - 3秒ごとに見る（Google ドライブのフォルダなので OS の通知は使わない）。対象は .mp4
@@ -279,7 +280,7 @@ def process(video: Path, args, state: dict, wait: bool) -> bool:
 
             prog.stage("温度を読んでいます")
             pv = ["process_video.py", str(local.parent), "--vessel", args.vessel, "--mode", "live"]
-            lines = run_child(prog, pv + (["--no-landings"] if args.no_landings else []),
+            lines = run_child(prog, pv + (["--no-landings"] if args.no_landings else []) + (["--no-place"] if args.no_place else []),
                               log, markers={"5. ": "紹介文を作っています"})
             record_id = record_id_from(lines)
             if not record_id:
@@ -404,6 +405,8 @@ def main() -> None:
     ap.add_argument("--no-push", action="store_true", help="GitHub に上げずに latest.json まで（リハーサル用）")
     ap.add_argument("--no-tally", action="store_true", help="会場の合計（docs/records/tally.json）に足さない")
     ap.add_argument("--no-landings", action="store_true", help="水揚げを探さない（process_video.py に --no-landings を渡す）")
+    ap.add_argument("--no-place", action="store_true",
+                    help="発話から水揚げした地区を探さない（process_video.py に --no-place を渡す）")
     ap.add_argument("--settle", type=float, default=10.0, help="大きさが何秒変わらなければ同期が終わったとみなすか（既定 10）")
     args = ap.parse_args()
     try:
