@@ -176,6 +176,9 @@ window.Catch = (() => {
     const panel = document.getElementById("cx-panel");
     const spEl = document.getElementById("cx-sp");
     const mdEl = document.getElementById("cx-md");
+    // 札は地図の下に足した海（陸地の一番南は y≈608）に置く。地図の範囲を下へ 100 伸ばす（catch_live.html の .cx-fig.lv と合わせる）
+    map.setAttribute("viewBox", "0 0 460 700");
+    const LTAG = { x: 8, y: 618, line: 20 };
 
     let rows = [], latest = null, sp = "all", md = "flow", sel = null;
 
@@ -209,6 +212,7 @@ window.Catch = (() => {
       const mx = Math.max(1, ...[...agg.values()].map((t) => t.kg));
       let h = `<polygon points="${OUTLINE.map(([a, b]) => X(a).toFixed(1) + "," + Y(b).toFixed(1)).join(" ")}" fill="var(--land)" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>`;
       let ring = null;
+      const radii = new Map(); // 円・輪のある地区 → 半径（名前をその外側に出す）
       if (md === "flow") {
         // 朱色（一番新しい記録の地区）は最後に描いて上に出す
         const order = D.filter((d) => d !== hub && agg.has(d.district)).sort((a, b) => hi.has(a.district) - hi.has(b.district));
@@ -231,19 +235,22 @@ window.Catch = (() => {
           if (!t) { h += `<circle cx="${X(d.lon)}" cy="${Y(d.lat)}" r="4" fill="var(--sea)"/>`; return; }
           const r = 7 + 24 * Math.sqrt(t.kg / mx);
           h += `<circle class="cx-dot" tabindex="0" role="button" data-n="${esc(d.district)}" cx="${X(d.lon)}" cy="${Y(d.lat)}" r="${r.toFixed(1)}" fill="${d.district === sel ? "var(--warm)" : "var(--sea)"}" fill-opacity=".78" stroke="var(--land)" stroke-width="1.5"><title>${esc(d.district)} ${kgText(t.kg)}</title></circle>`;
+          radii.set(d.district, r);
           if (latest && d.district === latest.districts[0]) ring = { d, r: r + 5 };
         });
       }
+      if (ring) radii.set(ring.d.district, Math.max(ring.r, radii.get(ring.d.district) || 0));
       D.forEach((d) => {
-        h += `<text class="cx-lbl${d === hub ? " big" : ""}" x="${X(d.lon) + d.label_dx}" y="${Y(d.lat) + d.label_dy}" text-anchor="${esc(d.label_anchor)}">${esc(d.district)}</text>`;
+        const [x, y, anchor] = labelAt(d, radii.get(d.district));
+        h += `<text class="cx-lbl lv${d === hub ? " big" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${esc(d.district)}</text>`;
       });
-      if (!any && !rows.length) {
-        h += `<g class="cx-live-empty">${LIVE_EMPTY.map((t, i) => `<text x="12" y="${276 + i * 22}">${esc(t)}</text>`).join("")}</g>`;
+      if (!any && !rows.length) { // 記録が無いときの文：地図の左上の海（輪島市より左。陸と地区の名前にかからない）
+        h += `<g class="cx-live-empty">${LIVE_EMPTY.map((t, i) => `<text x="12" y="${32 + i * 24}">${esc(t)}</text>`).join("")}</g>`;
       }
       if (ring && latest) {
         h += `<circle class="cx-ring" cx="${X(ring.d.lon)}" cy="${Y(ring.d.lat)}" r="${ring.r.toFixed(1)}"/>`;
-        const lines = latest.lines.map((t, i) => `<text class="${i ? "t2" : "t1"}" x="${TAG.x + 10}" y="${TAG.y + 22 + i * TAG.line}">${esc(t)}</text>`);
-        h += `<path class="cx-lead-line" d=""/><g class="cx-tag"><rect x="${TAG.x}" y="${TAG.y}" rx="6" width="10" height="${16 + latest.lines.length * TAG.line}"/>${lines.join("")}</g>`;
+        const lines = latest.lines.map((t, i) => `<text class="${i ? "t2" : "t1"}" x="${LTAG.x + 10}" y="${LTAG.y + 22 + i * LTAG.line}">${esc(t)}</text>`);
+        h += `<path class="cx-lead-line" d=""/><g class="cx-tag"><rect x="${LTAG.x}" y="${LTAG.y}" rx="6" width="10" height="${16 + latest.lines.length * LTAG.line}"/>${lines.join("")}</g>`;
       }
       map.innerHTML = h;
       if (ring && latest) fitTag(ring.d);
@@ -255,17 +262,30 @@ window.Catch = (() => {
       panelDraw(agg, hi);
     }
 
+    // 地区の名前の位置：円・輪があれば、その外側（半径＋6）に出す。左右は地区ごとの向き（label_anchor）。地図の端からはみ出すなら反対側
+    function labelAt(d, r) {
+      const x = X(d.lon), y = Y(d.lat);
+      if (!r) return [x + d.label_dx, y + d.label_dy, esc(d.label_anchor)];
+      const w = d.district.length * (d === hub ? 15 : 13);
+      let anchor = d.label_anchor === "middle" ? "middle" : d.label_anchor;
+      if (anchor === "end" && x - r - 6 - w < 2) anchor = "start";
+      else if (anchor === "start" && x + r + 6 + w > 458) anchor = "end";
+      if (anchor === "middle") return [x, y - r - 6, "middle"];
+      return [anchor === "end" ? x - r - 6 : x + r + 6, y + 5, anchor];
+    }
+
+    // 札（左下の海）の幅を文字に合わせ、札の上の辺から朱色の地区へ点線を引く
     function fitTag(d) {
       const px = X(d.lon), py = Y(d.lat);
       const texts = [...map.querySelectorAll(".cx-tag text")];
       const w = Math.max(...texts.map((t) => t.getComputedTextLength()), 40) + 20;
       map.querySelector(".cx-tag rect").setAttribute("width", w.toFixed(1));
-      const h = 16 + texts.length * TAG.line;
-      const [sx, sy] = px > TAG.x + w ? [TAG.x + w, TAG.y + h / 2] : [TAG.x + w / 2, TAG.y + h];
-      map.querySelector(".cx-lead-line").setAttribute("d", `M${sx.toFixed(1)},${sy} L${px.toFixed(1)},${py.toFixed(1)}`);
+      const sx = Math.min(Math.max(px, LTAG.x + 12), LTAG.x + w - 12);
+      map.querySelector(".cx-lead-line").setAttribute("d", `M${sx.toFixed(1)},${LTAG.y} L${px.toFixed(1)},${py.toFixed(1)}`);
     }
 
-    const bars = (list, mx) => list.map((r) => `<div class="cx-row${r.sel ? " sel" : ""}${r.me ? " me" : ""}">
+    // 表の行：名前｜棒。内訳の文字は棒の下に出す（長くても枠からはみ出さないように折り返す）
+    const bars = (list, mx) => list.map((r) => `<div class="cx-row lv${r.sel ? " sel" : ""}${r.me ? " me" : ""}">
       <span>${esc(r.n)}${r.me ? '<span class="cx-me">◀ 最新の記録</span>' : ""}</span>
       <div class="cx-bar" style="width:${((100 * r.v) / mx).toFixed(1)}%"></div><span class="cx-n">${esc(r.t)}</span></div>`).join("");
 

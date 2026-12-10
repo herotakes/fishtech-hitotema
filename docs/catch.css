@@ -105,3 +105,8 @@ body { overflow-x: clip; }
 .cx-flow.lv { stroke: var(--sea); opacity: .7; }
 .cx-flowbg.lv { stroke: var(--sea); opacity: .12; }
 .cx-live-empty text { font-size: 15px; font-weight: 700; fill: var(--sub); }
+.cx-fig.lv { aspect-ratio: 460 / 700; }                    /* 札を置く海を下に足した地図（Catch.live の viewBox と合わせる） */
+.cx-lbl.lv { stroke: #fff; stroke-width: 5px; }             /* 地区の名前に白い縁取り */
+.cx-row.lv { grid-template-columns: 6.5em minmax(0, 1fr); row-gap: 2px; }
+.cx-row.lv .cx-n { grid-column: 2; text-align: left; white-space: normal; font-size: 13px; color: var(--sub); }
+.cx-row.lv.me .cx-n, .cx-row.lv.sel .cx-n { color: var(--ink); }
