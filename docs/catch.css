@@ -105,8 +105,13 @@ body { overflow-x: clip; }
 .cx-flow.lv { stroke: var(--sea); opacity: .7; }
 .cx-flowbg.lv { stroke: var(--sea); opacity: .12; }
 .cx-live-empty text { font-size: 15px; font-weight: 700; fill: var(--sub); }
-.cx-fig.lv { aspect-ratio: 460 / 700; }                    /* 札を置く海を下に足した地図（Catch.live の viewBox と合わせる） */
 .cx-lbl.lv { stroke: #fff; stroke-width: 5px; }             /* 地区の名前に白い縁取り */
 .cx-row.lv { grid-template-columns: 6.5em minmax(0, 1fr); row-gap: 2px; }
 .cx-row.lv .cx-n { grid-column: 2; text-align: left; white-space: normal; font-size: 13px; color: var(--sub); }
 .cx-row.lv.me .cx-n, .cx-row.lv.sel .cx-n { color: var(--ink); }
+.cx-lbl.lv .cx-new { font-size: 11px; font-weight: 700; fill: var(--warm); }   /* 朱色の輪の地区の名前の横の「最新」 */
+/* 地図のすぐ上の朱色の帯（一番新しい記録。catch_live.html） */
+.cx-latest { margin: 12px max(4vw, 16px) 0; max-width: 1240px; background: var(--warm); color: #fff; font-size: 15px; font-weight: 700;
+  line-height: 1.5; border-radius: 8px; padding: 6px 12px; overflow-wrap: anywhere; }
+.cx-latest[hidden] { display: none; }
+.cx-rec .cx-recnote { font-size: 12px; color: var(--sub); margin: -4px 0 10px; }

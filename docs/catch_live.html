@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="15">
+<meta name="app-version" content="16">
 <meta name="apple-mobile-web-app-title" content="send鮮度">
 <meta name="application-name" content="send鮮度">
 <title>漁獲量ダッシュボード（今日の会場の記録）｜send鮮度</title>
-<link rel="stylesheet" href="common.css?v=15">
-<link rel="stylesheet" href="catch.css?v=15">
+<link rel="stylesheet" href="common.css?v=16">
+<link rel="stylesheet" href="catch.css?v=16">
 </head>
 <body>
 <header class="cx-head">
   <h1>今日の会場で記録された魚は、どこで揚がり、金沢へ集まるか</h1>
   <p>会場で撮った記録（声で言った魚と量・漁港）だけで描いています。県の数字は使っていません。</p>
-  <p class="cx-nav"><a href="catch.html?v=15">← 県の数字（仮）の地図を見る</a></p>
+  <p class="cx-nav"><a href="catch.html?v=16">← 県の数字（仮）の地図を見る</a></p>
 </header>
 
-<section class="cx-rec" id="cx-rec"><h2>いま撮った記録</h2><p class="muted">読み込み中…</p></section>
+<section class="cx-rec" id="cx-rec"><h2>箱のQRの記録</h2><p class="muted">読み込み中…</p></section>
 
 <section class="cx-venue" id="cx-venue" aria-live="polite"><h2>今日の会場で記録された魚</h2><p class="muted">読み込み中…</p></section>
 
@@ -29,8 +29,10 @@
   </div>
 </div>
 
+<p class="cx-latest" id="cx-latest" aria-live="polite" hidden></p>
+
 <div class="cx-wrap">
-  <div class="cx-fig lv"><svg id="cx-map" viewBox="0 0 460 700" role="img" aria-label="石川県の地図。今日の会場で記録された魚の地区から金沢への線"></svg></div>
+  <div class="cx-fig lv"><svg id="cx-map" viewBox="0 0 460 600" role="img" aria-label="石川県の地図。今日の会場で記録された魚の地区から金沢への線"></svg></div>
   <div class="cx-panel" id="cx-panel"></div>
 </div>
 <div id="error" class="cx-foot"></div>
@@ -38,14 +40,14 @@
 <section class="cx-fisher">
   <h2>この地図の線は、1つ1つが漁師の記録です</h2>
   <p>県の数字は月ごと・地区ごとの合計で、どの船の魚かは入っていません。この地図は、会場で撮った1箱ごと・漁師ごとの記録を足して描いています。</p>
-  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=15">この1箱を見る</a>
-  <a class="cx-sub" href="catch.html?v=15">県の数字（仮）の地図を見る</a>
+  <a class="cx-btn" id="to-record" href="record.html?id=latest&v=16">この1箱を見る</a>
+  <a class="cx-sub" href="catch.html?v=16">県の数字（仮）の地図を見る</a>
 </section>
 
 <p class="cx-foot" id="cx-foot">地区は、声で言った漁港・市町の名前から（言わなければ船台帳の地区）。線と円は地区の代表の漁港の位置から引いています。キロは目安です。地図の輪郭は簡略化したイメージです。</p>
 
-<script src="common.js?v=15"></script>
-<script src="catch.js?v=15"></script>
+<script src="common.js?v=16"></script>
+<script src="catch.js?v=16"></script>
 <script>
 (async function () {
   const { esc, getJson, fmtTime } = H;
@@ -75,15 +77,16 @@
   const vessels = await getJson("data/vessels.json").catch(() => []);
   const vesselOf = (vid) => vessels.find((v) => v.vessel_id === vid) || {};
 
-  // 地図は会場の記録（tally.json）だけで描く。いま撮った記録（latest.json）が読めなくても出す
+  // 地図は会場の記録（tally.json）だけで描く。箱のQRの記録（latest.json）が読めなくても出す
   startVenue(Catch.live({ data }));
 
   const recBox = $("cx-rec");
+  const REC_NOTE = '<p class="cx-recnote">箱のQR（record.html?id=latest）の先に出ている記録です。水揚げだけの記録はここには出ません</p>';
   let rec;
   try {
     rec = await getJson(recordUrl);
   } catch (err) {
-    recBox.innerHTML = `<h2>いま撮った記録</h2><div class="error">記録を読み込めませんでした（${esc(err.message)}）。</div>`;
+    recBox.innerHTML = `<h2>箱のQRの記録</h2>${REC_NOTE}<div class="error">記録を読み込めませんでした（${esc(err.message)}）。</div>`;
     return;
   }
 
@@ -102,8 +105,8 @@
   const spoken = e.district_source === "spoken";
   const live = rec.data_mode === "live";
 
-  // いま撮った記録の欄
-  recBox.innerHTML = `<h2>いま撮った記録<span class="cx-mode${live ? " live" : ""}">${live ? "いま撮影したデータ" : "事前に処理したデータ"}</span></h2>
+  // 箱のQRの記録の欄
+  recBox.innerHTML = `<h2>箱のQRの記録<span class="cx-mode${live ? " live" : ""}">${live ? "いま撮影したデータ" : "事前に処理したデータ"}</span></h2>${REC_NOTE}
     <dl>
       <dt>船名</dt><dd>${esc(vessel.vessel_name) || CHECK}</dd>
       <dt>漁師</dt><dd>${esc(vessel.fisher_name) || CHECK}</dd>
@@ -151,20 +154,30 @@
       return { district: it.district || null, sp, spLabel, kg: kgOf(it), kind: it.kind, quantity: it.quantity,
                unit: it.unit, usable: usable(it), assumed: !!it.count_assumed };
     });
-    // 一番新しい記録（records の最後の記録ID）の地区と、地図の札（船名／「ブリ 神経締め」／「3本 12/12 10:15」）
-    const latestOf = (t, items) => {
+    // 一番新しい記録（records の最後の記録ID）の項目
+    const lastItems = (t, items) => {
       const ids = t && Array.isArray(t.records) ? t.records : [];
       const last = ids[ids.length - 1];
-      const mine = items.filter((it) => it.record_id === last);
+      return last ? items.filter((it) => it.record_id === last) : [];
+    };
+    // 地図の朱色にする地区（地区が分からない記録なら null）
+    const latestOf = (mine) => {
       const districts = [...new Set(mine.map((it) => it.district).filter(Boolean))];
-      if (!mine.length || !districts.length) return null;
-      const it = mine.find((x) => x.district === districts[0]);
+      return mine.length && districts.length ? { districts } : null;
+    };
+    // 地図のすぐ上の朱色の帯：「● 最新の記録：輪島市 マイワシ 水揚げ 30キロ（12/11 01:05）十一月幸丸（仮）」
+    const latestBand = $("cx-latest");
+    function showBand(mine) {
+      if (!mine.length) { latestBand.hidden = true; latestBand.textContent = ""; return; }
+      const it = mine.find((x) => x.district) || mine[0];
       const v = vesselOf(it.vessel_id);
       const fish = it.brand_cd && brandName[it.brand_cd] ? brandName[it.brand_cd] : it.brand_heard ? `${it.brand_heard}（要確認）` : "魚 要確認";
       const more = mine.length > 1 ? ` ほか${mine.length - 1}件` : "";
-      return { districts, lines: [v.vessel_name || it.vessel_id || "船 要確認", `${fish} ${it.action || ""}`.trim(),
-        [amount(it), it.time ? fmtTime(it.time) : ""].filter(Boolean).join(" ") + more] };
-    };
+      const text = [it.district || "地区 要確認", fish, it.action || "締め方 要確認", amount(it)].join(" ")
+        + (it.time ? `（${fmtTime(it.time)}）` : "") + more + (more ? " " : "") + (v.vessel_name || it.vessel_id || "船 要確認");
+      latestBand.textContent = `● 最新の記録：${text}`;
+      latestBand.hidden = false;
+    }
     const piecesText = (n, assumed) => (assumed && n === assumed && n === 1 ? "1本（本数 要確認）"
       : assumed ? `${n}本（うち${assumed}本は本数 要確認）` : `${n}本`);
 
@@ -204,6 +217,7 @@
       if (!items.length) {
         box.innerHTML = `${head}<p class="cx-empty">まだ記録がありません</p>${NOTES}`;
         mapCtl.update([], null);
+        showBand([]);
         return;
       }
       const s = total(items);
@@ -229,7 +243,9 @@
         <p class="cx-ratio">${ratioLine}</p>
         <div class="cx-tbl"><table><thead><tr><th>魚</th><th>締めた本数</th><th>水揚げ</th><th>キロの目安</th></tr></thead><tbody>${rows}</tbody></table></div>
         <h3>最近の記録</h3><ul class="cx-recent">${recent}</ul>${NOTES}`;
-      mapCtl.update(mapRows(items), latestOf(t, items));
+      const mine = lastItems(t, items);
+      mapCtl.update(mapRows(items), latestOf(mine));
+      showBand(mine);
     }
 
     load();
